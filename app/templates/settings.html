@@ -257,6 +257,14 @@
        '{{client_name}} · {{business_name}} · {{sign_in_link}} · {{expires_minutes}}') }}
 
     <h3 style="margin-top: 1.5rem;">Notifications To You</h3>
+    <input type="hidden" name="owner_notifications_form" value="1">
+    <div class="owner-notify">
+      <div class="owner-notify-title">Email me when…</div>
+      {% for event, flag, label in owner_notifications %}
+      <label class="checkbox-item checkbox-plain"><input type="checkbox" name="{{ flag }}"{% if business[flag] is not false %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+      <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0.35rem 0 0;">Sent to {{ business.contact_email or business.smtp_from_email or 'your business email (set one under Business)' }}. Signed quotes under 8 MB are attached to the email. Preview: <a href="{{ url_for('settings.email_preview', template_key='feedback_notification') }}" target="_blank">feedback</a> · <a href="{{ url_for('settings.email_preview', template_key='part_payment_notification') }}" target="_blank">deposit / part payment</a></p>
+    </div>
     <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
       Sent to your business email when something happens — customizing these is optional, the
       built-in styled default is perfectly good on its own.
@@ -270,6 +278,9 @@
 
     {{ email_template_fields('invoice_paid_notification', 'Invoice Paid Notification', 'Invoice {{document_number}} paid — ${{total}}',
        '{{business_name}} · {{client_name}} · {{document_number}} · {{total}} · {{paid_at}}') }}
+
+    {{ email_template_fields('signed_quote_notification', 'Signed Quote Notification', 'Signed quote received — {{document_number}} from {{client_name}}',
+       '{{business_name}} · {{client_name}} · {{document_number}} · {{total}} · {{uploaded_at}} · {{dashboard_link}}') }}
   </div>
 
   <script>

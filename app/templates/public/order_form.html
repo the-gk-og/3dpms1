@@ -13,9 +13,18 @@
       <p>Tell us what you need and we'll follow up with a quote.</p>
     </header>
 
+    {# Step progress — shown only once the step-by-step script runs; without JS every
+       section is visible at once and the form works exactly the same. #}
+    <ol class="order-steps" hidden aria-label="Order steps">
+      <li><button type="button" data-goto="0"><span class="num">1</span><span class="label">Details</span></button></li>
+      <li><button type="button" data-goto="1"><span class="num">2</span><span class="label">Model</span></button></li>
+      <li><button type="button" data-goto="2"><span class="num">3</span><span class="label">Material</span></button></li>
+      <li><button type="button" data-goto="3"><span class="num">4</span><span class="label">Review</span></button></li>
+    </ol>
+
     <div class="order-card">
-      <section class="order-section">
-        <h2 class="order-section-title"><span class="num">1</span> Your details</h2>
+      <section class="order-section" data-step="0" data-title="Your details">
+        <h2 class="order-section-title" tabindex="-1"><span class="num">1</span> Your details</h2>
         <div class="order-grid-3">
           <label>Name<input type="text" name="name" autocomplete="name" required></label>
           <label>Email<input type="email" name="email" autocomplete="email" required></label>
@@ -35,8 +44,8 @@
         </div>
       </section>
 
-      <section class="order-section">
-        <h2 class="order-section-title"><span class="num">2</span> Your model</h2>
+      <section class="order-section" data-step="1" data-title="Your model">
+        <h2 class="order-section-title" tabindex="-1"><span class="num">2</span> Your model</h2>
         <div class="order-segmented" role="radiogroup" aria-label="Do you have a model?">
           <label><input type="radio" name="model_source" value="has_model" checked><span><i class="fa fa-cube" aria-hidden="true"></i> I have a model</span></label>
           <label><input type="radio" name="model_source" value="need_design"><span><i class="fa fa-pencil" aria-hidden="true"></i> Design or find one for me</span></label>
@@ -69,19 +78,22 @@
             <label>Reference links <span class="optional">(optional)</span>
               <textarea name="reference_links" rows="1" placeholder="https://…"></textarea>
             </label>
-            <label class="order-dropzone order-dropzone-sm">
-              <input type="file" name="reference_images" multiple accept=".png,.jpg,.jpeg,.pdf">
-              <span class="order-dropzone-body">
-                <i class="fa fa-picture-o" aria-hidden="true"></i>
-                <span><strong>Reference images</strong> <span class="optional">(optional)</span></span>
-              </span>
-            </label>
+            <div class="order-field">
+              <span class="order-field-label" id="ref-images-label">Reference images <span class="optional">(optional)</span></span>
+              <label class="order-dropzone order-dropzone-sm" aria-labelledby="ref-images-label">
+                <input type="file" name="reference_images" multiple accept=".png,.jpg,.jpeg,.pdf">
+                <span class="order-dropzone-body">
+                  <i class="fa fa-picture-o" aria-hidden="true"></i>
+                  <span><strong>Add images</strong> or <u>browse</u></span>
+                </span>
+              </label>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="order-section">
-        <h2 class="order-section-title"><span class="num">3</span> Material &amp; finish</h2>
+      <section class="order-section" data-step="2" data-title="Material &amp; finish">
+        <h2 class="order-section-title" tabindex="-1"><span class="num">3</span> Material &amp; finish</h2>
         {% if filaments %}
         <div class="pub-material-grid" aria-label="Preferred materials">
           {% for f in filaments %}
@@ -113,6 +125,20 @@
           </label>
         </div>
       </section>
+
+      <section class="order-section order-review-step" data-step="3" data-title="Review &amp; send">
+        <h2 class="order-section-title" tabindex="-1"><span class="num">4</span> Review &amp; send</h2>
+        <div class="order-review" hidden></div>
+        {{ turnstile_widget(business) }}
+        <button type="submit" class="pub-btn pub-btn-lg pub-btn-block order-submit">Submit order <i class="fa fa-arrow-right" aria-hidden="true"></i></button>
+        <p class="order-terms">By submitting you agree to our <a href="{{ url_for('public.terms') }}">terms</a> and <a href="{{ url_for('public.privacy') }}">privacy policy</a>.</p>
+      </section>
+
+      <div class="order-step-nav" hidden>
+        <button type="button" class="pub-btn pub-btn-secondary order-back" aria-label="Back"><i class="fa fa-arrow-left" aria-hidden="true"></i> <span class="label">Back</span></button>
+        <span class="order-nav-estimate" hidden></span>
+        <button type="button" class="pub-btn order-next-btn"><span>Next</span> <i class="fa fa-arrow-right" aria-hidden="true"></i></button>
+      </div>
     </div>
   </div>
 
@@ -136,9 +162,6 @@
         <li><strong>You get a quote</strong><span>by email, before anything is printed.</span></li>
         <li><strong>We print it</strong><span>and let you know when it's ready.</span></li>
       </ol>
-      {{ turnstile_widget(business) }}
-      <button type="submit" class="pub-btn pub-btn-lg pub-btn-block">Submit order <i class="fa fa-arrow-right" aria-hidden="true"></i></button>
-      <p class="order-terms">By submitting you agree to our <a href="{{ url_for('public.terms') }}">terms</a> and <a href="{{ url_for('public.privacy') }}">privacy policy</a>.</p>
     </div>
   </aside>
 </form>
@@ -224,4 +247,5 @@
   });
 </script>
 {% include 'public/_order_models_script.html' %}
+{% include 'public/_order_steps_script.html' %}
 {% endblock %}

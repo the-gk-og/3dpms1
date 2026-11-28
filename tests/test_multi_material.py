@@ -188,7 +188,7 @@ def _submit(client, pla, petg, monkeypatch, **extra):
     monkeypatch.setattr(public, 'send_plain_email',
                         lambda business, to, subject, text, html_body=None: sent.append((to, subject, html_body)))
     monkeypatch.setattr(public, 'notify_admin_new_submission',
-                        lambda business, subject, body_text, html_body=None: sent.append(('admin', subject, html_body)))
+                        lambda business, subject, body_text, html_body=None, **kw: sent.append(('admin', subject, html_body)))
     form = {
         'name': 'Ava Thompson', 'phone': '0400000000', 'email': 'ava@example.test',
         'model_source': 'has_model', 'notify_me': 'on',

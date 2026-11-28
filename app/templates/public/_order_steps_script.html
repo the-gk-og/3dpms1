@@ -1,0 +1,202 @@
+{# Turns the order form into steps: Details → Model → Material → Review & send.
+   Progressive enhancement — without this script every section shows at once and the
+   form submits exactly the same. Field names and the server side are unchanged. #}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var form = document.querySelector('form.order-layout');
+  if (!form) return;
+  var steps = Array.prototype.slice.call(form.querySelectorAll('.order-section[data-step]'));
+  var progress = form.querySelector('.order-steps');
+  var nav = form.querySelector('.order-step-nav');
+  var backBtn = nav.querySelector('.order-back');
+  var nextBtn = nav.querySelector('.order-next-btn');
+  var navEstimate = nav.querySelector('.order-nav-estimate');
+  var review = form.querySelector('.order-review');
+  var estimateBox = document.getElementById('instant-estimate');
+  var last = steps.length - 1;
+  var current = 0, furthest = 0;
+
+  form.classList.add('is-steps');
+  progress.hidden = false;
+  nav.hidden = false;
+  review.hidden = false;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  // Native validation on just the visible step's fields (disabled ones — e.g. the
+  // inactive "have a model / need a design" group — are skipped by the browser).
+  function firstInvalid(i) {
+    var fields = steps[i].querySelectorAll('input, select, textarea');
+    for (var k = 0; k < fields.length; k++) {
+      if (!fields[k].disabled && !fields[k].checkValidity()) return fields[k];
+    }
+    return null;
+  }
+
+  function go(i, opts) {
+    i = Math.max(0, Math.min(last, i));
+    current = i;
+    furthest = Math.max(furthest, i);
+    steps.forEach(function (s, k) { s.classList.toggle('is-current', k === i); });
+    Array.prototype.forEach.call(progress.querySelectorAll('li'), function (li, k) {
+      li.classList.toggle('is-done', k < i);
+      li.classList.toggle('is-current', k === i);
+      var b = li.querySelector('button');
+      b.disabled = k > furthest;
+      if (k === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    });
+    backBtn.hidden = i === 0;
+    nextBtn.hidden = i === last;
+    nav.classList.toggle('is-last', i === last);
+    if (i < last) nextBtn.querySelector('span').textContent = 'Next: ' + steps[i + 1].dataset.title.replace(/&amp;/g, '&');
+    if (i === last) renderReview();
+    if (!opts || !opts.quiet) {
+      var top = form.getBoundingClientRect().top + window.scrollY - 80;
+      if (window.scrollY > top) window.scrollTo({ top: top, behavior: 'smooth' });
+      var heading = steps[i].querySelector('.order-section-title');
+      if (heading) heading.focus({ preventScroll: true });
+    }
+  }
+
+  function next() {
+    var bad = firstInvalid(current);
+    if (bad) { bad.reportValidity(); return; }
+    go(current + 1);
+  }
+
+  backBtn.addEventListener('click', function () { go(current - 1); });
+  nextBtn.addEventListener('click', next);
+  progress.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-goto]');
+    if (!b || b.disabled) return;
+    var target = parseInt(b.dataset.goto, 10);
+    // Moving forward still has to pass each step's checks on the way.
+    for (var k = current; k < target; k++) {
+      var bad = firstInvalid(k);
+      if (bad) { go(k); bad.reportValidity(); return; }
+    }
+    go(target);
+  });
+
+  // Enter in a single-line field moves to the next step instead of submitting early.
+  form.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || current === last) return;
+    var t = e.target;
+    if (t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON' || t.type === 'submit') return;
+    e.preventDefault();
+    next();
+  });
+
+  // On submit, send the customer back to the first step with a problem — otherwise
+  // the browser can't show the error on a field that's hidden in another step.
+  form.addEventListener('submit', function (e) {
+    for (var k = 0; k < last; k++) {
+      var bad = firstInvalid(k);
+      if (bad) { e.preventDefault(); go(k); bad.reportValidity(); return; }
+    }
+    var btn = form.querySelector('.order-submit');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"></i> Sending…';
+  });
+
+  // ---- Review step -------------------------------------------------------------
+  function val(name) {
+    var f = form.elements[name];
+    return f && !f.disabled ? (f.value || '').trim() : '';
+  }
+  function checked(name) { var f = form.elements[name]; return !!(f && f.checked && !f.disabled); }
+
+  function block(title, step, rows) {
+    var b = el('div', 'order-review-block');
+    var head = el('div', 'order-review-head');
+    head.appendChild(el('strong', null, title));
+    var edit = el('button', 'order-review-edit', 'Edit');
+    edit.type = 'button';
+    edit.addEventListener('click', function () { go(step); });
+    head.appendChild(edit);
+    b.appendChild(head);
+    var dl = el('dl');
+    rows.forEach(function (r) {
+      if (!r[1]) return;
+      dl.appendChild(el('dt', null, r[0]));
+      dl.appendChild(el('dd', null, r[1]));
+    });
+    if (!dl.children.length) dl.appendChild(el('dd', 'is-empty', 'Nothing added'));
+    b.appendChild(dl);
+    return b;
+  }
+
+  function renderReview() {
+    review.textContent = '';
+    review.appendChild(block('Your details', 0, [
+      ['Name', val('name')], ['Email', val('email')], ['Phone', val('phone')],
+      ['Ship to', val('shipping_address')],
+      ['Updates', checked('notify_me') ? 'Email me status updates' : 'No status emails']
+    ]));
+
+    var source = (form.querySelector('input[name="model_source"]:checked') || {}).value;
+    var modelRows = [];
+    if (source === 'need_design') {
+      modelRows.push(['Request', 'Design or find a model for me']);
+      modelRows.push(['Description', val('description')]);
+      modelRows.push(['Links', val('reference_links')]);
+      var refs = form.elements.reference_images;
+      if (refs && refs.files && refs.files.length) modelRows.push(['Images', refs.files.length + ' file' + (refs.files.length > 1 ? 's' : '')]);
+    } else {
+      var files = form.elements.model_files;
+      var names = files && files.files ? Array.prototype.map.call(files.files, function (f) { return f.name; }) : [];
+      modelRows.push(['Files', names.join(', ')]);
+      modelRows.push(['Links', val('model_links')]);
+      if (!names.length && !val('model_links')) modelRows.push(['Files', 'None yet — you can still send your order and share files later']);
+      var assigned = form.querySelectorAll('select.pub-model-material');
+      if (assigned.length) {
+        var parts = Array.prototype.map.call(assigned, function (s) {
+          var row = s.closest('.pub-model-object');
+          var name = row ? row.querySelector('.pub-model-object-name').firstChild.textContent : 'Part';
+          return name + ': ' + (s.value ? s.selectedOptions[0].text : 'your choice');
+        });
+        modelRows.push(['Materials', parts.join(' · ')]);
+      }
+    }
+    review.appendChild(block('Your model', 1, modelRows));
+
+    var mats = Array.prototype.map.call(form.querySelectorAll('input[name="materials"]:checked'), function (c) { return c.value; });
+    var opts = [];
+    if (checked('multi_material')) opts.push('Multi-material print');
+    if (checked('clean_supports')) opts.push('Clean supports');
+    review.appendChild(block('Material & finish', 2, [
+      ['Preferred', mats.join(', ') || 'Leave it to you'], ['Other', val('other_material')],
+      ['Options', opts.join(', ')], ['Notes', val('notes')]
+    ]));
+
+    if (estimateBox && !estimateBox.hidden) {
+      var total = estimateBox.querySelector('.pub-estimate-amount');
+      if (total) {
+        var est = el('div', 'order-review-estimate');
+        est.appendChild(el('span', null, 'Instant estimate'));
+        est.appendChild(el('strong', null, total.textContent));
+        est.appendChild(el('small', null, 'Rough guide — your quote is what you pay.'));
+        review.appendChild(est);
+      }
+    }
+  }
+
+  // Keep the live estimate visible in the bottom bar on phones.
+  function syncNavEstimate() {
+    var total = estimateBox && !estimateBox.hidden && estimateBox.querySelector('.pub-estimate-amount');
+    navEstimate.hidden = !total;
+    if (total) navEstimate.textContent = '≈ ' + total.textContent;
+    if (current === last) renderReview();  // the price can refresh just after arriving on Review
+  }
+  if (estimateBox && window.MutationObserver) {
+    new MutationObserver(syncNavEstimate).observe(estimateBox, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  go(0, { quiet: true });
+});
+</script>

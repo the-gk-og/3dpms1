@@ -217,6 +217,13 @@
        '{{client_name}} · {{business_name}} · {{sign_in_link}} · {{expires_minutes}}') }}
 
     <div class="m-section-title">Notifications To You</div>
+    <input type="hidden" name="owner_notifications_form" value="1">
+    <div class="m-card" style="margin-bottom: 0.75rem;">
+      <div class="m-card-title" style="margin-bottom: 0.4rem;">Email me when…</div>
+      {% for event, flag, label in owner_notifications %}
+      <div class="m-checkbox-field"><input type="checkbox" name="{{ flag }}" id="{{ flag }}"{% if business[flag] is not false %} checked{% endif %}><label for="{{ flag }}" style="margin: 0;">{{ label }}</label></div>
+      {% endfor %}
+    </div>
     <p style="color: var(--text-muted); font-size: 0.8rem; margin-top: -0.5rem;">
       Sent to your business email when something happens — customizing these is optional.
     </p>
@@ -226,6 +233,8 @@
        '{{business_name}} · {{contact_name}} · {{contact_email}} · {{document_number}} · {{summary}}') }}
     {{ email_template_fields_mobile('invoice_paid_notification', 'Invoice Paid Notification', 'Invoice {{document_number}} paid — ${{total}}',
        '{{business_name}} · {{client_name}} · {{document_number}} · {{total}} · {{paid_at}}') }}
+    {{ email_template_fields_mobile('signed_quote_notification', 'Signed Quote Notification', 'Signed quote received — {{document_number}} from {{client_name}}',
+       '{{business_name}} · {{client_name}} · {{document_number}} · {{total}} · {{uploaded_at}} · {{dashboard_link}}') }}
 
     <button type="submit" class="m-btn m-btn-primary" style="margin-top: 0.5rem;">Save Email Settings</button>
   </form>

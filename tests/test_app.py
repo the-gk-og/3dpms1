@@ -68,3 +68,19 @@ def test_legal_pages_hide_builtin_date_when_custom_text_is_set(client):
         html = client.get(path).get_data(as_text=True)
         assert '29 July 2026' not in html
     assert 'Last updated: 1 Jan 2027' in client.get('/privacy').get_data(as_text=True)
+
+
+def test_order_form_steps_markup_keeps_every_field(client):
+    """The step-by-step order form is script-driven; the HTML itself must still
+    contain every field and the submit button so it works without JavaScript."""
+    with client.application.app_context():
+        db.session.add(BusinessSettings(name='Acme 3D'))
+        db.session.commit()
+    html = client.get('/order').get_data(as_text=True)
+    for field in ('name="name"', 'name="email"', 'name="phone"', 'name="shipping_address"', 'name="model_source"',
+                  'name="model_files"', 'name="model_links"', 'name="description"', 'name="reference_images"',
+                  'name="multi_material"', 'name="clean_supports"', 'name="other_material"', 'name="notes"'):
+        assert field in html, field
+    assert html.count('data-step="') == 4
+    assert 'class="pub-btn pub-btn-lg pub-btn-block order-submit"' in html
+    assert '_order_steps_script' not in html and 'is-steps' in html  # script included and rendered

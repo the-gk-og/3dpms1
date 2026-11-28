@@ -1744,3 +1744,126 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .error-message { margin: 0 auto 1.75rem; max-width: 460px; color: var(--text-muted); }
 .error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
 .error-help { margin: 1.75rem 0 0; font-size: 0.875rem; color: var(--text-muted); }
+
+/* ==== Order form: step-by-step (only applies once .is-steps is set by script) ==== */
+.order-steps {
+  list-style: none; margin: 0 0 0.85rem; padding: 0;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem;
+}
+.order-steps[hidden] { display: none; }
+.order-steps li { position: relative; }
+.order-steps button {
+  width: 100%; display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.6rem 0.65rem;
+  background: none; border: 0; border-bottom: 3px solid var(--border); border-radius: 0;
+  font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); cursor: pointer; text-align: left;
+  transition: color 0.15s, border-color 0.15s;
+}
+.order-steps button:disabled { cursor: default; color: var(--text-faint); }
+.order-steps .num {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 0.72rem; background: var(--bg-secondary); border: 1px solid var(--border); color: inherit;
+}
+.order-steps li.is-done button { color: var(--text); border-bottom-color: color-mix(in srgb, var(--accent-solid) 55%, var(--border)); }
+.order-steps li.is-done .num { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.order-steps li.is-done .num { font-size: 0; }
+.order-steps li.is-done .num::before { content: '\f00c'; font-family: FontAwesome; font-size: 0.7rem; }
+.order-steps li.is-current button { color: var(--text); border-bottom-color: var(--accent-solid); }
+.order-steps li.is-current .num { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-accent); }
+.order-steps button:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; border-radius: 6px; }
+
+.order-layout.is-steps .order-section[data-step] { display: none; }
+.order-layout.is-steps .order-section[data-step].is-current { display: grid; animation: step-in 0.2s ease; }
+@keyframes step-in { from { opacity: 0; transform: translateY(4px); } }
+.order-section-title:focus { outline: none; }
+
+/* Without the script the review step is just the submit area */
+.order-review-step .order-review[hidden] { display: none; }
+.order-layout:not(.is-steps) .order-review-step .order-section-title { display: none; }
+
+.order-step-nav {
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.85rem 1.5rem;
+  border-top: 1px solid var(--border); background: var(--panel);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.order-step-nav[hidden] { display: none; }
+.order-step-nav .order-next-btn { margin-left: auto; }
+.order-step-nav.is-last { justify-content: flex-start; }
+.order-nav-estimate {
+  font-weight: 700; font-size: 0.9rem; font-variant-numeric: tabular-nums;
+  padding: 0.3rem 0.65rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap;
+}
+.order-step-nav .order-back[hidden], .order-step-nav .order-next-btn[hidden], .order-nav-estimate[hidden] { display: none; }
+
+/* Review summary */
+.order-review { display: grid; gap: 0.75rem; }
+.order-review-block { border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1rem; background: var(--bg-secondary); }
+.order-review-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.45rem; }
+.order-review-head strong { font-size: 0.9rem; }
+.order-review-edit {
+  background: none; border: 0; padding: 0.25rem 0.4rem; margin: -0.25rem -0.4rem; border-radius: 6px;
+  font: inherit; font-size: 0.82rem; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.order-review-edit:hover { background: var(--accent-soft); }
+.order-review dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 0.9rem; font-size: 0.875rem; }
+.order-review dt { color: var(--text-muted); }
+.order-review dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.order-review dd.is-empty { grid-column: 1 / -1; color: var(--text-faint); }
+.order-review-estimate {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.1rem 1rem;
+  padding: 0.85rem 1rem; border-radius: 12px; background: var(--accent-soft);
+}
+.order-review-estimate span { font-size: 0.85rem; font-weight: 600; }
+.order-review-estimate strong { font-size: 1.25rem; }
+.order-review-estimate small { grid-column: 1 / -1; color: var(--text-muted); font-size: 0.78rem; }
+
+/* 3D previews: a vertical swipe scrolls the page, a sideways drag spins the model */
+.mv-wrap { touch-action: pan-y; }
+
+@media (max-width: 900px) {
+  /* Back / Next always under the thumb while on the form */
+  .order-step-nav {
+    position: sticky; bottom: 0; z-index: 15;
+    padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 20px -12px rgba(0, 0, 0, 0.35);
+  }
+  .order-step-nav .pub-btn { min-height: 46px; padding: 0.7rem 1rem; }
+  .order-page .mv-wrap { height: 190px; }
+}
+@media (max-width: 520px) {
+  .order-steps { gap: 0.2rem; }
+  .order-steps button { flex-direction: column; gap: 0.25rem; padding: 0.35rem 0.1rem 0.5rem; font-size: 0.72rem; text-align: center; }
+  .order-step-nav .order-next-btn span { max-width: 9.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .order-review dl { grid-template-columns: 1fr; gap: 0.1rem; }
+  .order-review dt { margin-top: 0.35rem; font-size: 0.78rem; }
+}
+/* ==== /Order form steps ==== */
+
+/* Never let wide content (long file names, model sizes) push the form past the screen */
+.order-layout { grid-template-columns: minmax(0, 1fr) 340px; }
+.order-main, .order-side { min-width: 0; }
+@media (max-width: 900px) { .order-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) {
+  .pub-model-head { flex-wrap: wrap; }
+  .pub-model-meta { white-space: normal; }
+}
+.order-step-nav { min-width: 0; }
+.order-step-nav .order-next-btn { min-width: 0; flex: 0 1 auto; }
+.order-step-nav .order-next-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) {
+  .order-step-nav .order-back { padding-left: 0.9rem; padding-right: 0.9rem; flex: none; }
+  .order-step-nav .order-back .label { display: none; }
+  .order-step-nav.is-last .order-back .label { display: inline; }
+  .order-nav-estimate { font-size: 0.82rem; padding: 0.3rem 0.55rem; }
+  .order-step-nav .order-next-btn span { max-width: none; }
+}
+.mv-wrap:has(.mv-message) .mv-hint { display: none; }
+
+/* Labelled field that isn't a <label> wrapper (e.g. the reference-images drop zone) */
+.order-field { display: grid; gap: 0.4rem; min-width: 0; }
+.order-field-label { font-size: 0.875rem; font-weight: 600; color: var(--text); }
+/* The hidden file input must not inherit the 0.4rem label spacing, or the drop zone shifts */
+.pub-form .order-dropzone > input[type="file"] { margin: 0; }
+/* Small drop zone: same height as a one-line text box, content centred */
+.order-dropzone-sm .order-dropzone-body {
+  min-height: 46px; padding: 0.55rem 0.75rem; display: flex; align-items: center; justify-content: center; gap: 0.55rem;
+}

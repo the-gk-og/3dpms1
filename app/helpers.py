@@ -613,6 +613,47 @@ def default_email_html(template_key, context, business):
         )
         return _email_shell(business, f'Order {c.get("document_number","")} received', body)
 
+    if template_key == 'signed_quote_notification':
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">✍️ Signed quote received</h2>'
+            f'<p><strong>{client_name}</strong> uploaded a signed copy of quote '
+            f'<strong>{c.get("document_number","")}</strong> (${c.get("total","")}).</p>'
+            f'<p style="color:#6b7280;font-size:13px;">Uploaded {c.get("uploaded_at","")}'
+            f'{" · " + c.get("note","") if context.get("note") else ""}</p>'
+            f'{_email_button(context.get("dashboard_link"), "Open the quote")}'
+        )
+        return _email_shell(business, f'Signed quote {c.get("document_number","")} received', body)
+
+    if template_key == 'feedback_notification':
+        stars = '★' * int(context.get('rating') or 0) + '☆' * (5 - int(context.get('rating') or 0))
+        quote_block = (
+            f'<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px 16px;'
+            f'white-space:pre-wrap;">{c.get("comments","")}</div>' if context.get('comments') else '')
+        improve = (f'<p style="margin-top:12px;"><strong>Could improve:</strong> {c.get("improvements","")}</p>'
+                   if context.get('improvements') else '')
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">New feedback</h2>'
+            f'<p><strong>{client_name}</strong> rated {c.get("about","their order")}:</p>'
+            f'<p style="font-size:22px;color:#f59e0b;letter-spacing:2px;margin:8px 0;">{stars}</p>'
+            f'<p style="color:#6b7280;font-size:13px;">Would recommend: {c.get("recommend","—")}'
+            f'{" · OK to use as a testimonial" if context.get("testimonial_ok") else ""}</p>'
+            f'{quote_block}{improve}'
+            f'{_email_button(context.get("dashboard_link"), "View feedback")}'
+        )
+        return _email_shell(business, f'New feedback — {context.get("rating") or "?"}/5', body)
+
+    if template_key == 'part_payment_notification':
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">💳 Payment received</h2>'
+            f'<p><strong>{client_name}</strong> paid <strong>${c.get("amount","")}</strong> by card towards '
+            f'invoice <strong>{c.get("document_number","")}</strong>.</p>'
+            f'<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:14px 16px;">'
+            f'Paid so far: <strong>${c.get("paid_to_date","")}</strong> of ${c.get("total","")}<br>'
+            f'Balance due: <strong>${c.get("balance","")}</strong></div>'
+            f'{_email_button(context.get("dashboard_link"), "View invoice")}'
+        )
+        return _email_shell(business, f'Payment received on {c.get("document_number","")}', body)
+
     if template_key == 'order_notification':
         body = (
             f'<h2 style="margin:0 0 16px;color:#111827;">New order request</h2>'
@@ -751,15 +792,45 @@ def send_plain_email(business, to_email, subject, body_text, html_body=None):
     _smtp_send(business, msg)
 
 
-def notify_admin_new_submission(business, subject, body_text, html_body=None):
-    """Email the business owner about a new public submission (order or enquiry).
+# Owner notifications that can be switched off in Settings -> Email.
+# (event key, BusinessSettings flag, label shown in Settings)
+OWNER_NOTIFICATIONS = (
+    ('new_order', 'notify_new_order', 'A new order request comes in'),
+    ('contact', 'notify_contact', 'Someone sends a message through the contact form'),
+    ('signed_quote', 'notify_signed_quote', 'A customer uploads a signed quote'),
+    ('feedback', 'notify_feedback', 'A customer answers a feedback survey'),
+    ('payments', 'notify_payments', 'A customer pays online — deposits, part payments and full payments'),
+)
+_OWNER_FLAGS = {event: flag for event, flag, _ in OWNER_NOTIFICATIONS}
+
+# Attach uploaded files to owner emails only when they're small enough not to bounce.
+MAX_NOTIFICATION_ATTACHMENT_BYTES = 8 * 1024 * 1024
+
+
+def owner_wants(business, event):
+    """True unless the owner switched this notification off (NULL counts as on)."""
+    flag = _OWNER_FLAGS.get(event)
+    return flag is None or getattr(business, flag, None) is not False
+
+
+def notify_admin_new_submission(business, subject, body_text, html_body=None, event=None, attachment=None):
+    """Email the business owner about something a customer did (new order, enquiry,
+    signed quote, feedback, payment...). Skipped if `event` is switched off in
+    Settings. `attachment` is an optional (bytes, filename, mime type) tuple.
     Best-effort — the caller should swallow failures so a broken SMTP config never
     blocks the customer's submission from completing.
     """
+    if event and not owner_wants(business, event):
+        return False
     target = business.contact_email or business.smtp_from_email
     if not target:
         return False
-    send_plain_email(business, target, subject, body_text, html_body=html_body)
+    msg = _build_email_message(business, target, subject, body_text, html_body)
+    if attachment:
+        data, filename, mimetype = attachment
+        maintype, _, subtype = (mimetype or 'application/octet-stream').partition('/')
+        msg.add_attachment(data, maintype=maintype, subtype=subtype or 'octet-stream', filename=filename)
+    _smtp_send(business, msg)
     return True
 
 

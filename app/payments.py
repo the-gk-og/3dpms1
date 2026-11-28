@@ -131,19 +131,20 @@ def checkout_amount(invoice, option):
 
 def notify_part_payment(business, invoice, payment):
     """Best-effort heads-up to staff when a Stripe deposit / part payment lands."""
-    from app.helpers import notify_admin_new_submission
+    from app.helpers import notify_admin_new_submission, default_email_html, html_to_text
     try:
         client_name = invoice.client.name if invoice.client else 'A client'
+        context = {
+            'business_name': business.name or '', 'client_name': client_name,
+            'document_number': invoice.display_number, 'amount': f'{payment.amount:,.2f}',
+            'paid_to_date': f'{invoice.amount_paid:,.2f}', 'total': f'{invoice.total or 0:,.2f}',
+            'balance': f'{invoice.balance_due:,.2f}',
+            'dashboard_link': url_for('main.invoice_detail', invoice_id=invoice.id, _external=True),
+        }
+        html_body = default_email_html('part_payment_notification', context, business)
         notify_admin_new_submission(
-            business,
-            subject=f'Payment received on {invoice.display_number} — ${payment.amount:,.2f}',
-            body_text=(
-                f'{client_name} paid ${payment.amount:,.2f} by card towards invoice '
-                f'{invoice.display_number}.\nPaid to date: ${invoice.amount_paid:,.2f} of '
-                f'${invoice.total or 0:,.2f}. Balance due: ${invoice.balance_due:,.2f}.\n\n'
-                + url_for('main.invoice_detail', invoice_id=invoice.id, _external=True)
-            ),
-        )
+            business, subject=f'Payment received on {invoice.display_number} — ${payment.amount:,.2f}',
+            body_text=html_to_text(html_body), html_body=html_body, event='payments')
     except Exception:
         pass
 
