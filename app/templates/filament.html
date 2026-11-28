@@ -1,74 +1,156 @@
 {% extends 'base.html' %}
-{% block page_title %}Filament Inventory{% endblock %}
+{% from '_swatch_field.html' import swatch_field %}
+{% block page_title %}Materials & Filament{% endblock %}
+{% macro stock_badge(f) -%}
+  {% if f.total_remaining_g <= 0 %}<span class="badge badge-danger">Out of stock</span>
+  {% elif f.total_remaining_g <= low_stock_threshold %}<span class="badge badge-warning">Low</span>{% endif %}
+{%- endmacro %}
 {% block content %}
 <div class="page-header">
   <div>
-    <h2>🎨 Filament Inventory</h2>
-    <p style="color: var(--text-muted); margin: 0.35rem 0 0; font-size: 0.9rem;">Manage your filament library, pricing, and spool stock</p>
+    <h2>Materials &amp; filament</h2>
+    <p style="color: var(--text-muted); margin: 0.35rem 0 0; font-size: 0.9rem;">Material types set the defaults — prices, density, and what customers see. Each colour has its own stock and can have its own price.</p>
   </div>
-  <a href="{{ url_for('filament.restock') }}" class="btn btn-secondary"><i class="fa fa-shopping-cart" aria-hidden="true"></i> Restock list{% if low_stock_count %} ({{ low_stock_count }}){% endif %}</a>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <a href="{{ url_for('filament.restock') }}" class="btn btn-secondary"><i class="fa fa-shopping-cart" aria-hidden="true"></i> Restock list{% if low_stock_count %} ({{ low_stock_count }}){% endif %}</a>
+    <button type="button" class="btn" onclick="toggleForm('material-add')"><i class="fa fa-plus" aria-hidden="true"></i> Material type</button>
+  </div>
 </div>
 
 <div class="cards">
-  <div class="card">
-    <div class="metric-label">Total Types</div>
-    <div class="metric-value">{{ filaments|length }}</div>
-  </div>
-  <div class="card">
-    <div class="metric-label">Total Spools</div>
-    <div class="metric-value">{{ total_spools }}</div>
-  </div>
-  <div class="card">
-    <div class="metric-label">Total Stock</div>
-    <div class="metric-value">{{ "%.1f"|format(total_weight / 1000) }} kg</div>
-  </div>
+  <div class="card metric-card"><div class="metric-label"><i class="fa fa-th-large" aria-hidden="true"></i> Material types</div><div class="metric-value">{{ materials|length }}</div></div>
+  <div class="card metric-card"><div class="metric-label"><i class="fa fa-tint" aria-hidden="true"></i> Colours</div><div class="metric-value">{{ filaments|length }}</div></div>
+  <div class="card metric-card"><div class="metric-label"><i class="fa fa-circle-o-notch" aria-hidden="true"></i> Spools</div><div class="metric-value">{{ total_spools }}</div></div>
+  <div class="card metric-card"><div class="metric-label"><i class="fa fa-cubes" aria-hidden="true"></i> Total stock</div><div class="metric-value">{{ "%.1f"|format(total_weight / 1000) }} kg</div></div>
 </div>
 
-<div class="layout-split-wide">
-  <div>
-    {% if filaments %}
-    <div class="cards" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));">
-      {% for f in filaments %}
-      <div class="card filament-card">
-        <div class="filament-header">
-          <span class="filament-emoji">{{ f.material_emoji }}</span>
-          <div style="flex: 1; min-width: 0;">
-            <div class="filament-name">{{ f.name }}
-              {% if f.total_remaining_g <= 0 %}<span class="badge badge-danger" style="margin-left: 0.3rem;">Out of stock</span>
-              {% elif f.total_remaining_g <= low_stock_threshold %}<span class="badge badge-warning" style="margin-left: 0.3rem;">Low stock</span>{% endif %}
-            </div>
-            {% if f.brand or f.material %}
-            <div class="filament-brand">{{ f.brand or '' }}{% if f.brand and f.material %} · {% endif %}{{ f.material or '' }}{% if f.color %} · {{ f.color }}{% endif %}</div>
-            {% endif %}
+{# ---- Add a material type (from a template) ---- #}
+<div id="material-add" class="panel collapsible-panel{% if not materials %} open{% endif %}">
+  <h3 style="margin-top: 0;">Add a material type</h3>
+  <form method="post" action="{{ url_for('filament.add_material') }}" class="mat-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Start from a template
+      <select name="template" id="material-template">
+        <option value="">Blank</option>
+        {% for t in templates %}<option value="{{ t.key }}" data-name="{{ t.name }}" data-density="{{ t.density or '' }}" data-description="{{ t.description }}">{{ t.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="form-grid-2">
+      <label>Name<input type="text" name="name" required placeholder="e.g. PLA Matte"></label>
+      <label>Brand <span class="optional">(optional)</span><input type="text" name="brand" placeholder="e.g. Bambu Lab"></label>
+      <label>Your cost per kg ($)<input type="number" step="0.01" min="0" name="cost_per_kg" placeholder="25.00"></label>
+      <label>Sell price per kg ($)<input type="number" step="0.01" min="0" name="price_per_kg" placeholder="60.00"></label>
+      <label>Density (g/cm³) <span class="optional">— for estimates</span><input type="number" step="0.01" min="0.3" max="5" name="density" placeholder="1.24"></label>
+      <label class="checkbox-item checkbox-plain" style="align-self: end;"><input type="checkbox" name="active" checked> Offer on the order form</label>
+    </div>
+    <label>Description for customers <span class="optional">(shown on the order form)</span><input type="text" name="description" maxlength="300" placeholder="What it's good for"></label>
+    <label>Colours <span class="optional">(one per line — you can add more later)</span><textarea name="colors" rows="3" placeholder="Black&#10;White&#10;Galaxy Blue"></textarea></label>
+    <div style="display: flex; gap: 0.5rem;">
+      <button type="submit">Add material type</button>
+      <button type="button" class="btn-secondary" onclick="toggleForm('material-add')">Cancel</button>
+    </div>
+  </form>
+</div>
+
+{% if not materials %}
+<div class="card empty-state">
+  <div class="empty-state-icon"><i class="fa fa-tint" aria-hidden="true"></i></div>
+  <p>No materials yet. Add your first material type above, then its colours.</p>
+</div>
+{% endif %}
+
+<div class="mat-list">
+{% for m in materials %}
+<section class="card mat-card" id="material-{{ m.id }}">
+  <header class="mat-head">
+    <div class="mat-title">
+      <h3>{{ m.name }}</h3>
+      {% if m.brand %}<span class="badge badge-muted">{{ m.brand }}</span>{% endif %}
+      {% if m.is_other %}<span class="badge badge-muted">Other</span>{% endif %}
+      {% if not m.active %}<span class="badge badge-warning" title="Not offered on the order form">Hidden from customers</span>{% endif %}
+    </div>
+    <div class="mat-actions">
+      <button type="button" class="btn-sm" onclick="toggleForm('color-add-{{ m.id }}')"><i class="fa fa-plus" aria-hidden="true"></i> Colour</button>
+      <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('material-edit-{{ m.id }}')">Edit</button>
+    </div>
+  </header>
+  <div class="mat-meta">
+    <span><small>Cost</small> ${{ "%.2f"|format(m.cost_per_kg or 0) }}/kg</span>
+    <span><small>Sells at</small> ${{ "%.2f"|format(m.price_per_kg or 0) }}/kg</span>
+    {% if m.density %}<span><small>Density</small> {{ '%g'|format(m.density) }} g/cm³</span>{% endif %}
+    <span><small>In stock</small> {{ "%.0f"|format(m.total_remaining_g) }} g</span>
+  </div>
+  {% if m.description %}<p class="mat-desc">{{ m.description }}</p>{% endif %}
+
+  <div id="material-edit-{{ m.id }}" class="collapsible-form">
+    <form method="post" action="{{ url_for('filament.edit_material', material_id=m.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid-2">
+        <label>Name<input type="text" name="name" value="{{ m.name }}" required></label>
+        <label>Brand<input type="text" name="brand" value="{{ m.brand or '' }}"></label>
+        <label>Your cost per kg ($)<input type="number" step="0.01" min="0" name="cost_per_kg" value="{{ '%.2f'|format(m.cost_per_kg or 0) }}"></label>
+        <label>Sell price per kg ($)<input type="number" step="0.01" min="0" name="price_per_kg" value="{{ '%.2f'|format(m.price_per_kg or 0) }}"></label>
+        <label>Density (g/cm³)<input type="number" step="0.01" min="0.3" max="5" name="density" value="{{ m.density or '' }}"></label>
+        <label class="checkbox-item checkbox-plain" style="align-self: end;"><input type="checkbox" name="active"{% if m.active is not false %} checked{% endif %}> Offer on the order form</label>
+      </div>
+      <label>Description for customers<input type="text" name="description" maxlength="300" value="{{ m.description or '' }}"></label>
+      <label>Staff notes<textarea name="notes" rows="2">{{ m.notes or '' }}</textarea></label>
+      <p class="form-hint">Changing prices updates every colour that uses the material's prices. Colours with a custom price keep theirs.</p>
+      <div class="item-actions" style="margin-top: 0;">
+        <button type="submit" class="btn-sm">Save material</button>
+      </div>
+    </form>
+    {% if not m.colors %}
+    <form method="post" action="{{ url_for('filament.delete_material', material_id=m.id) }}" onsubmit='return confirm({{ ("Delete " ~ m.display_name ~ "?")|tojson }})' style="margin-top: 0.5rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-sm btn-danger">Delete material type</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div id="color-add-{{ m.id }}" class="collapsible-form">
+    <form method="post" action="{{ url_for('filament.add_color', material_id=m.id) }}" class="color-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Colour name<input type="text" name="color" required placeholder="e.g. Galaxy Blue"></label>
+      {{ swatch_field(none) }}
+      <label class="checkbox-item checkbox-plain"><input type="checkbox" name="custom_pricing"> This colour has its own price</label>
+      <div class="form-grid-2 custom-price-fields">
+        <label>Your cost per kg ($)<input type="number" step="0.01" min="0" name="cost_per_kg" value="{{ '%.2f'|format(m.cost_per_kg or 0) }}"></label>
+        <label>Sell price per kg ($)<input type="number" step="0.01" min="0" name="price_per_kg" value="{{ '%.2f'|format(m.price_per_kg or 0) }}"></label>
+      </div>
+      <label class="checkbox-item checkbox-plain"><input type="checkbox" name="add_spool" checked> Add a spool now</label>
+      <div class="form-grid-2 spool-fields">
+        <label>Spool weight (g)<input type="number" step="1" name="spool_weight" value="1000"></label>
+        <label>Spool cost ($)<input type="number" step="0.01" name="spool_cost" value="0"></label>
+      </div>
+      <button type="submit" class="btn-sm">Add colour</button>
+    </form>
+  </div>
+
+  {% if m.colors %}
+  <ul class="color-list">
+    {% for f in m.colors %}
+    <li class="color-row" id="color-{{ f.id }}">
+      <div class="color-main">
+        <span class="color-swatch" style="background: {{ f.swatch }};" aria-hidden="true"></span>
+        <div class="color-name">
+          <strong>{{ f.color or f.name }}</strong> {{ stock_badge(f) }}
+          <div class="color-stock">
+            <span>{{ "%.0f"|format(f.total_remaining_g) }} g · {{ f.total_spools }} spool{{ 's' if f.total_spools != 1 }}</span>
           </div>
         </div>
-
-        <div class="filament-stats">
-          <div class="stat-box">
-            <div class="stat-value">${{ "%.2f"|format(f.cost_per_kg) }}</div>
-            <div class="stat-label">Cost / kg</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-value">${{ "%.2f"|format(f.sell_price_per_kg) }}</div>
-            <div class="stat-label">Sell / kg</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-value">{{ f.total_spools }}</div>
-            <div class="stat-label">Spools</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-value">{{ "%.0f"|format(f.total_weight_g) }}g</div>
-            <div class="stat-label">In Stock</div>
-          </div>
+        <div class="color-price">
+          ${{ "%.2f"|format(f.sell_price_per_kg) }}/kg
+          {% if f.custom_pricing %}<span class="badge badge-accent" title="Own price — not the material's">custom</span>{% endif %}
         </div>
+        <div class="color-actions">
+          <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('color-detail-{{ f.id }}')" aria-label="Spools and settings for {{ f.name }}"><i class="fa fa-sliders" aria-hidden="true"></i></button>
+        </div>
+      </div>
 
-        {% if f.notes %}
-        <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0.5rem 0;">{{ f.notes }}</p>
-        {% endif %}
-
+      <div id="color-detail-{{ f.id }}" class="collapsible-form color-detail">
         {% if f.spools %}
-        <div class="spool-list">
-          <div style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; margin-bottom: 0.5rem;">Spools</div>
+        <div class="spool-list" style="margin-top: 0; padding-top: 0; border-top: none;">
           {% for spool in f.spools %}
           <div class="spool-item">
             <div>
@@ -79,14 +161,14 @@
             <div class="item-actions" style="margin: 0;">
               <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('spool-edit-{{ spool.id }}')">Edit</button>
               <form method="post" action="{{ url_for('filament.delete_spool', spool_id=spool.id) }}" style="display:inline;" onsubmit="return confirm('Remove this spool?')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn-sm btn-danger">Remove</button>
               </form>
             </div>
           </div>
           <div id="spool-edit-{{ spool.id }}" class="collapsible-form">
             <form method="post" action="{{ url_for('filament.edit_spool', spool_id=spool.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <div class="form-grid-2">
                 <label>Remaining (g)<input type="number" step="1" name="weight_remaining_g" value="{{ spool.weight_remaining_g }}"></label>
                 <label>Initial (g)<input type="number" step="1" name="initial_weight_g" value="{{ spool.initial_weight_g }}"></label>
@@ -94,111 +176,92 @@
                 <label>Location<input type="text" name="location" value="{{ spool.location or '' }}"></label>
               </div>
               <label>Notes<textarea name="notes" rows="2">{{ spool.notes or '' }}</textarea></label>
-              <button type="submit" class="btn-sm">Save Spool</button>
+              <button type="submit" class="btn-sm">Save spool</button>
             </form>
           </div>
           {% endfor %}
         </div>
         {% endif %}
 
-        <div class="item-actions" style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border);">
-          <button type="button" class="btn-sm btn-success" onclick="toggleForm('spool-add-{{ f.id }}')">+ Spool</button>
-          <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('filament-edit-{{ f.id }}')">Edit</button>
-          <form method="post" action="{{ url_for('filament.delete_filament', filament_id=f.id) }}" style="display:inline;" onsubmit="return confirm('Delete {{ f.name }} and all spools?')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn-sm btn-danger">Delete</button>
-          </form>
-        </div>
-
-        <div id="spool-add-{{ f.id }}" class="collapsible-form">
-          <form method="post" action="{{ url_for('filament.add_spool', filament_id=f.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="color-detail-grid">
+          <form method="post" action="{{ url_for('filament.add_spool', filament_id=f.id) }}" class="color-subform">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <strong>Add a spool</strong>
             <div class="form-grid-2">
               <label>Weight (g)<input type="number" step="1" name="weight_g" value="1000"></label>
-              <label>Purchase Cost<input type="number" step="0.01" name="purchase_cost" value="0"></label>
+              <label>Cost ($)<input type="number" step="0.01" name="purchase_cost" value="0"></label>
             </div>
-            <label>Location<input type="text" name="location" placeholder="Shelf A, etc."></label>
-            <label>Notes<textarea name="notes" rows="2"></textarea></label>
-            <button type="submit" class="btn-sm btn-success">Add Spool</button>
+            <label>Location<input type="text" name="location" placeholder="Shelf A"></label>
+            <button type="submit" class="btn-sm btn-success">Add spool</button>
           </form>
-        </div>
 
-        <div id="filament-edit-{{ f.id }}" class="collapsible-form">
-          <form method="post" action="{{ url_for('filament.edit_filament', filament_id=f.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="form-grid-2">
-              <label>Name<input type="text" name="name" value="{{ f.name }}" required></label>
-              <label>Brand<input type="text" name="brand" value="{{ f.brand or '' }}"></label>
-              <label>Material
-                <select name="material">
-                  {% for m in ['PLA','ABS','PETG','TPU','Nylon','Carbon Fiber','Wood','Resin'] %}
-                  <option value="{{ m }}"{% if f.material == m %} selected{% endif %}>{{ m }}</option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>Color<input type="text" name="color" value="{{ f.color or '' }}"></label>
-              <label>Cost / kg<input type="number" step="0.01" name="cost_per_kg" value="{{ f.cost_per_kg }}"></label>
-              <label>Sell Price / kg<input type="number" step="0.01" name="price_per_kg" value="{{ f.price_per_kg or f.sell_price_per_kg }}"></label>
+          <form method="post" action="{{ url_for('filament.edit_filament', filament_id=f.id) }}" class="color-subform">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="color_form" value="1">
+            <strong>Colour settings</strong>
+            <label>Colour name<input type="text" name="color" value="{{ f.color or '' }}" required></label>
+            {{ swatch_field(f.swatch) }}
+            <label>Material type
+              <select name="material_id">
+                {% for other in materials %}<option value="{{ other.id }}"{% if other.id == f.material_id %} selected{% endif %}>{{ other.display_name }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="checkbox-item checkbox-plain"><input type="checkbox" name="custom_pricing"{% if f.custom_pricing %} checked{% endif %}> Own price (instead of {{ m.name }}'s)</label>
+            <div class="form-grid-2 custom-price-fields">
+              <label>Cost per kg ($)<input type="number" step="0.01" min="0" name="cost_per_kg" value="{{ '%.2f'|format(f.cost_per_kg or 0) }}"></label>
+              <label>Sell per kg ($)<input type="number" step="0.01" min="0" name="price_per_kg" value="{{ '%.2f'|format(f.sell_price_per_kg or 0) }}"></label>
             </div>
-            <label>Notes<textarea name="notes" rows="2">{{ f.notes or '' }}</textarea></label>
-            <button type="submit" class="btn-sm">Save Changes</button>
+            <label>Notes<textarea name="notes" rows="1">{{ f.notes or '' }}</textarea></label>
+            <div class="item-actions" style="margin-top: 0;">
+              <button type="submit" class="btn-sm">Save colour</button>
+            </div>
           </form>
         </div>
+        <form method="post" action="{{ url_for('filament.delete_filament', filament_id=f.id) }}" onsubmit='return confirm({{ ("Delete " ~ f.name ~ " and its spools?")|tojson }})' style="margin-top: 0.6rem;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn-sm btn-danger">Delete colour</button>
+        </form>
       </div>
-      {% endfor %}
-    </div>
-    {% else %}
-    <div class="card empty-state">
-      <div class="empty-state-icon">🎨</div>
-      <p>No filament in your inventory yet.</p>
-      <p style="font-size: 0.85rem;">Add your first filament type using the form on the right.</p>
-    </div>
-    {% endif %}
-  </div>
-
-  <div>
-    <div class="panel">
-      <h3>➕ Add Filament</h3>
-      <form method="post" action="{{ url_for('filament.add_filament') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <label>Name<input type="text" name="name" placeholder="e.g. eSun PLA+ Black" required></label>
-        <label>Brand<input type="text" name="brand" placeholder="eSun, Bambu, etc."></label>
-        <div class="form-grid-2">
-          <label>Material
-            <select name="material">
-              <option value="">Select...</option>
-              {% for m, emoji in [('PLA','🌿'),('ABS','🔥'),('PETG','💎'),('TPU','🧊'),('Nylon','⚙️'),('Carbon Fiber','🏎️'),('Wood','🪵'),('Resin','💧')] %}
-              <option value="{{ m }}">{{ emoji }} {{ m }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>Color<input type="text" name="color" placeholder="Black, Red..."></label>
-        </div>
-        <div class="form-grid-2">
-          <label>Cost / kg ($)<input type="number" step="0.01" name="cost_per_kg" placeholder="22.00"></label>
-          <label>Sell Price / kg ($)<input type="number" step="0.01" name="price_per_kg" placeholder="45.00"></label>
-        </div>
-        <label>Notes<textarea name="notes" rows="2" placeholder="Optional notes..."></textarea></label>
-        <label class="checkbox-item checkbox-plain">
-          <input type="checkbox" name="add_spool" checked> Add initial spool (1kg)
-        </label>
-        <div class="form-grid-2">
-          <label>Spool Weight (g)<input type="number" step="1" name="spool_weight" value="1000"></label>
-          <label>Spool Cost ($)<input type="number" step="0.01" name="spool_cost" value="0"></label>
-        </div>
-        <label>Spool Location<input type="text" name="spool_location" placeholder="Shelf location"></label>
-        <button type="submit">Add Filament</button>
-      </form>
-    </div>
-  </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="mat-empty">No colours yet — <button type="button" class="link-btn" onclick="toggleForm('color-add-{{ m.id }}')">add the first one</button>.</p>
+  {% endif %}
+</section>
+{% endfor %}
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% include '_swatch_script.html' %}
 <script>
 function toggleForm(id) {
-  const el = document.getElementById(id);
+  var el = document.getElementById(id);
+  if (!el) return;
   el.classList.toggle('open');
+  if (el.classList.contains('open')) {
+    var first = el.querySelector('input:not([type=hidden]):not([type=checkbox]), select, textarea');
+    if (first && id.indexOf('detail') === -1) first.focus();
+  }
 }
+// Template picker fills in the new material's name, density and description.
+document.addEventListener('DOMContentLoaded', function () {
+  var sel = document.getElementById('material-template');
+  if (!sel) return;
+  sel.addEventListener('change', function () {
+    var opt = sel.selectedOptions[0], form = sel.form;
+    if (!opt || !opt.value) return;
+    form.elements.name.value = opt.dataset.name || '';
+    form.elements.density.value = opt.dataset.density || '';
+    form.elements.description.value = opt.dataset.description || '';
+    form.elements.cost_per_kg.focus();
+  });
+  // Open the material/colour a redirect pointed at.
+  if (location.hash) {
+    var target = document.querySelector(location.hash);
+    if (target) target.classList.add('is-highlight');
+  }
+});
 </script>
 {% endblock %}

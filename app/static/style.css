@@ -1559,3 +1559,67 @@ body.md-editor-fullscreen-lock { overflow: hidden; }
 .owner-notify { display: grid; gap: 0.35rem; padding: 0.85rem 1rem; margin: 0.5rem 0 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); }
 .owner-notify-title { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.15rem; }
 .mv-wrap:has(.mv-message) .mv-hint { display: none; }
+
+/* ==== Materials & filament inventory ==== */
+.collapsible-panel { display: none; margin-bottom: 1rem; }
+.collapsible-panel.open { display: block; }
+.mat-form, .color-form { gap: 0.75rem; }
+.form-hint { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
+/* Price / spool fields only when their checkbox is ticked */
+form:not(:has(input[name="custom_pricing"]:checked)) .custom-price-fields { display: none; }
+form:not(:has(input[name="add_spool"]:checked)) .spool-fields { display: none; }
+
+.mat-list { display: grid; gap: 1rem; }
+.mat-card { padding: 0; overflow: hidden; scroll-margin-top: 80px; }
+.mat-card.is-highlight { border-color: var(--accent); }
+.mat-head { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 1rem 1.25rem 0.5rem; }
+.mat-title { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.mat-title h3 { margin: 0 !important; font-size: 1.05rem !important; }
+.mat-actions { display: flex; gap: 0.4rem; }
+.mat-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; padding: 0 1.25rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.mat-meta small { color: var(--text-muted); margin-right: 0.25rem; }
+.mat-desc { margin: 0.4rem 1.25rem 0; font-size: 0.85rem; color: var(--text-muted); }
+.mat-card > .collapsible-form { margin: 0.75rem 1.25rem 0; }
+.mat-empty { margin: 0.75rem 1.25rem 1.1rem; font-size: 0.85rem; color: var(--text-muted); }
+
+.color-list { list-style: none; margin: 0.85rem 0 0; padding: 0; border-top: 1px solid var(--border); }
+.color-row { border-bottom: 1px solid var(--border); scroll-margin-top: 80px; }
+.color-row:last-child { border-bottom: none; }
+.color-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.85rem; padding: 0.6rem 1.25rem; }
+.color-swatch { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25), 0 0 0 2px var(--panel), 0 0 0 3px var(--border); }
+.color-name strong { font-size: 0.9rem; }
+.color-name .badge { margin-left: 0.3rem; }
+.color-stock { font-size: 0.78rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.color-price { font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.color-price .badge { margin-left: 0.3rem; }
+.color-detail { margin: 0 1.25rem 0.9rem; }
+.color-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.6rem; }
+.color-subform { display: grid; gap: 0.6rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); align-content: start; }
+.color-form-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 0.6rem; }
+input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: pointer; }
+@media (max-width: 700px) {
+  .color-detail-grid { grid-template-columns: 1fr; }
+  .color-main { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .color-price { grid-column: 2; text-align: left; }
+  .color-actions { grid-row: 1; grid-column: 3; }
+}
+
+/* ==== Swatch field (colour picker + hex + eyedropper + presets) ==== */
+.swatch-field { display: grid; gap: 0.4rem; min-width: 0; }
+.swatch-field-label { font-size: 0.8rem; font-weight: 500; color: var(--text-muted); }
+.swatch-field-row { display: flex; gap: 0.4rem; align-items: center; }
+.swatch-field-row input[type="color"] { width: 52px; flex: none; }
+.swatch-field-row .swatch-hex { width: 7.5rem; flex: none; font-family: var(--font-mono); text-transform: lowercase; }
+.swatch-hex.is-invalid { border-color: var(--danger); }
+.swatch-eyedropper { width: 36px; height: 36px; min-height: 36px; padding: 0; flex: none; background: var(--panel-raised); color: var(--text); border: 1px solid var(--border-strong); }
+.swatch-eyedropper[hidden] { display: none; }
+.swatch-eyedropper:hover { background: var(--bg-hover); color: var(--accent); }
+.swatch-presets { display: flex; flex-wrap: wrap; gap: 5px; }
+.swatch-presets button {
+  width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%;
+  border: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.3); cursor: pointer;
+}
+.swatch-presets button:hover { transform: scale(1.12); }
+.swatch-presets button.is-active { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+/* Buttons in the colour panel shouldn't stretch across the whole form */
+.color-detail form > button, .color-subform > button, .mat-card .collapsible-form form > button { justify-self: start; }

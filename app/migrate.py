@@ -175,6 +175,14 @@ def run_migrations(db):
                 db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN {col_name} {col_type}'))
     db.session.commit()
 
+    if 'filament' in existing_tables:
+        existing_cols = {c['name'] for c in inspect(db.engine).get_columns('filament')}
+        for col_name, col_type in (('material_id', 'INTEGER'), ('color_hex', 'VARCHAR(7)'),
+                                   ('custom_pricing', 'BOOLEAN DEFAULT 0')):
+            if col_name not in existing_cols:
+                db.session.execute(text(f'ALTER TABLE filament ADD COLUMN {col_name} {col_type}'))
+        db.session.commit()
+
     # Backfill price_per_kg from charge_per_gram where missing
     if 'filament' in existing_tables:
         db.session.execute(text(
@@ -247,6 +255,9 @@ def run_migrations(db):
             db.session.commit()
 
     _encrypt_legacy_secrets(db, existing_tables)
+    if 'filament' in existing_tables:
+        from app.materials import group_legacy_filaments
+        group_legacy_filaments()
 
 
 def _encrypt_legacy_secrets(db, existing_tables):

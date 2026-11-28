@@ -73,12 +73,17 @@ Every order gets a clear quote before we start, and you can opt in to be notifie
 <section class="pub-section" style="padding-top: 0;">
   <h2 class="pub-section-title">Materials in stock</h2>
   <p class="pub-section-subtitle">What's on the shelf right now. Need something else? Just ask when you order.</p>
-  <div class="about-materials">
-    {% for f in materials %}
-    <span class="about-material">
-      <span class="swatch" aria-hidden="true"></span>
-      {{ f.name }}{% if f.material and f.material not in f.name %} <small>{{ f.material }}</small>{% endif %}
-    </span>
+  <div class="about-material-types">
+    {% for m in materials %}
+    <div class="about-material-type">
+      <div class="about-material-type-head"><strong>{{ m.name }}</strong>{% if m.brand %} <small>{{ m.brand }}</small>{% endif %}</div>
+      {% if m.description %}<p>{{ m.description }}</p>{% endif %}
+      <div class="about-materials">
+        {% for c in m.in_stock_colors %}
+        <span class="about-material"><span class="swatch" style="background: {{ c.swatch }};" aria-hidden="true"></span>{{ c.color or c.name }}</span>
+        {% endfor %}
+      </div>
+    </div>
     {% endfor %}
   </div>
 </section>

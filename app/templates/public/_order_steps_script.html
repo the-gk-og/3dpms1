@@ -165,12 +165,22 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     review.appendChild(block('Your model', 1, modelRows));
 
-    var mats = Array.prototype.map.call(form.querySelectorAll('input[name="materials"]:checked'), function (c) { return c.value; });
+    var matInput = form.querySelector('input[name="material_type"]:checked');
+    var colorInput = form.querySelector('input[name="material_color"]:checked');
+    var mats = [];
+    if (matInput && matInput.value === 'other') {
+      mats.push('Other' + (val('other_material') ? ': ' + val('other_material') : ''));
+    } else if (matInput && matInput.value) {
+      var matName = matInput.closest('.mat-option').querySelector('strong').textContent.trim();
+      var colorName = colorInput && colorInput.value && !colorInput.disabled
+        ? colorInput.closest('.color-chip').textContent.trim() : 'any colour';
+      mats.push(matName + ' · ' + colorName);
+    }
     var opts = [];
     if (checked('multi_material')) opts.push('Multi-material print');
     if (checked('clean_supports')) opts.push('Clean supports');
     review.appendChild(block('Material & finish', 2, [
-      ['Preferred', mats.join(', ') || 'Leave it to you'], ['Other', val('other_material')],
+      ['Material', mats.join(', ') || 'Not sure — help me choose'],
       ['Options', opts.join(', ')], ['Notes', val('notes')]
     ]));
 

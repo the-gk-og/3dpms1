@@ -1,0 +1,26 @@
+{# Colour swatch field: native picker + hex box + on-page eyedropper + quick picks.
+   Only the colour input (name="color_hex") is submitted; the rest just set it.
+   The browser's own picker dialog can't pick from the screen in some browsers
+   (Firefox, and Linux/Wayland desktops), so the eyedropper button uses the
+   EyeDropper API directly where available and stays hidden elsewhere. #}
+{% set SWATCH_PRESETS = [
+  ('Black', '#1f1f22'), ('White', '#f2f2ef'), ('Grey', '#8a8d93'), ('Silver', '#b8bcc2'),
+  ('Red', '#d33b33'), ('Orange', '#f07c2a'), ('Yellow', '#f2c933'), ('Green', '#3fa35b'),
+  ('Blue', '#3a7bd5'), ('Navy', '#27407a'), ('Purple', '#8b5cc7'), ('Pink', '#e5649b'),
+  ('Brown', '#8a5a3b'), ('Beige', '#d8c7a3'), ('Gold', '#c9a227'), ('Clear', '#cfe3ea'),
+] %}
+{% macro swatch_field(value, label='Swatch') -%}
+{% set v = value or '#9a9ba3' %}
+<div class="swatch-field" data-swatch-field>
+  <span class="swatch-field-label">{{ label }}</span>
+  <div class="swatch-field-row">
+    <input type="color" name="color_hex" value="{{ v }}" aria-label="Swatch colour">
+    <input type="text" class="swatch-hex" value="{{ v }}" maxlength="7" spellcheck="false" autocomplete="off"
+           inputmode="text" aria-label="Hex colour code" placeholder="#rrggbb">
+    <button type="button" class="swatch-eyedropper" hidden title="Pick a colour from the screen" aria-label="Pick a colour from the screen"><i class="fa fa-eyedropper" aria-hidden="true"></i></button>
+  </div>
+  <div class="swatch-presets" role="group" aria-label="Common colours">
+    {% for name, hex in SWATCH_PRESETS %}<button type="button" data-hex="{{ hex }}" style="background: {{ hex }};" title="{{ name }}" aria-label="{{ name }}"></button>{% endfor %}
+  </div>
+</div>
+{%- endmacro %}

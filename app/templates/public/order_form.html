@@ -94,16 +94,53 @@
 
       <section class="order-section" data-step="2" data-title="Material &amp; finish">
         <h2 class="order-section-title" tabindex="-1"><span class="num">3</span> Material &amp; finish</h2>
-        {% if filaments %}
-        <div class="pub-material-grid" aria-label="Preferred materials">
-          {% for f in filaments %}
-          <label class="pub-material-item">
-            <input type="checkbox" name="materials" value="{{ f.name }}" data-filament-id="{{ f.id }}"{% if not f.in_stock %} disabled{% endif %}>
-            {{ f.name }}{% if not f.in_stock %} <span class="optional">· out of stock</span>{% endif %}
+        {# Material type first, then a colour of it. "Not sure" and "Other" are options too. #}
+        <fieldset class="mat-pick">
+          <legend class="order-field-label">Material</legend>
+          <label class="mat-option">
+            <input type="radio" name="material_type" value="" checked>
+            <span><strong>Not sure — help me choose</strong><small>We'll suggest the best material in your quote.</small></span>
+          </label>
+          {% for m in materials %}
+          {% set stocked = m.in_stock_colors %}
+          <label class="mat-option{% if not stocked %} is-out{% endif %}">
+            <input type="radio" name="material_type" value="{{ m.id }}"{% if not stocked %} disabled{% endif %}>
+            <span>
+              <strong>{{ m.name }}{% if m.brand %} <em>{{ m.brand }}</em>{% endif %}</strong>
+              {% if m.description %}<small>{{ m.description }}</small>{% endif %}
+              <span class="mat-option-swatches" aria-hidden="true">{% for c in stocked[:6] %}<i style="background: {{ c.swatch }};"></i>{% endfor %}{% if stocked|length > 6 %}<b>+{{ stocked|length - 6 }}</b>{% endif %}</span>
+              {% if not stocked %}<small class="mat-out">Out of stock right now</small>{% endif %}
+            </span>
           </label>
           {% endfor %}
+          <label class="mat-option">
+            <input type="radio" name="material_type" value="other">
+            <span><strong>Other / special request</strong><small>Something not listed — tell us what you're after.</small></span>
+          </label>
+        </fieldset>
+
+        {% for m in materials if m.in_stock_colors %}
+        <fieldset class="color-pick" data-material="{{ m.id }}" data-first="{{ m.in_stock_colors[0].id }}">
+          <legend class="order-field-label">{{ m.name }} colour</legend>
+          <label class="color-chip">
+            <input type="radio" name="material_color" value="" data-material="{{ m.id }}">
+            <span><i class="any" aria-hidden="true"></i>Any colour</span>
+          </label>
+          {% for c in m.colors %}
+          <label class="color-chip{% if not c.in_stock %} is-out{% endif %}">
+            <input type="radio" name="material_color" value="{{ c.id }}" data-material="{{ m.id }}"{% if not c.in_stock %} disabled{% endif %}>
+            <span><i style="background: {{ c.swatch }};" aria-hidden="true"></i>{{ c.color or c.name }}{% if not c.in_stock %} <small>· out</small>{% endif %}</span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        {% endfor %}
+
+        <div class="other-request" data-material="other">
+          <label>Which material? <span class="optional">(and colour, if you know)</span>
+            <input type="text" name="other_material" placeholder="e.g. Carbon fibre nylon, glow-in-the-dark PLA">
+          </label>
         </div>
-        {% endif %}
+
         <div class="order-options">
           <label class="order-switch">
             <input type="checkbox" name="multi_material">
@@ -116,14 +153,9 @@
             <span>Clean supports <small>break-away interface{% if support_filament %} in {{ support_filament.name }}{% endif %}</small></span>
           </label>
         </div>
-        <div class="order-grid-2">
-          <label class="order-compact-label">Other material <span class="optional">(optional)</span>
-            <input type="text" name="other_material" placeholder="e.g. Carbon fibre nylon">
-          </label>
-          <label class="order-compact-label">Notes <span class="optional">(optional)</span>
-            <textarea name="notes" rows="1" placeholder="Deadline, quantity, colours, finish…"></textarea>
-          </label>
-        </div>
+        <label class="order-compact-label">Notes <span class="optional">(optional)</span>
+          <textarea name="notes" rows="1" placeholder="Deadline, quantity, finish…"></textarea>
+        </label>
       </section>
 
       <section class="order-section order-review-step" data-step="3" data-title="Review &amp; send">
@@ -244,6 +276,33 @@
         sync();
       });
     });
+  });
+</script>
+<script>
+  /* Material type → colour: show only the chosen material's colours (or the "Other"
+     box). Without this script every colour group shows and the form still works. */
+  document.addEventListener('DOMContentLoaded', function () {
+    var types = document.querySelectorAll('input[name="material_type"]');
+    var groups = document.querySelectorAll('.color-pick, .other-request');
+    if (!types.length) return;
+    document.querySelector('.mat-pick').classList.add('is-enhanced');
+    function update(fromUser) {
+      var chosen = (document.querySelector('input[name="material_type"]:checked') || {}).value || '';
+      groups.forEach(function (g) {
+        var show = g.dataset.material === chosen;
+        g.hidden = !show;
+        g.querySelectorAll('input').forEach(function (i) { i.disabled = !show || i.closest('.is-out') !== null; });
+      });
+      if (fromUser) {
+        // A colour from a previously chosen material no longer applies.
+        var any = document.querySelector('.color-pick[data-material="' + chosen + '"] input[value=""]');
+        if (any) any.checked = true;
+        var other = document.querySelector('.other-request input');
+        if (other && chosen === 'other') other.focus();
+      }
+    }
+    types.forEach(function (t) { t.addEventListener('change', function () { update(true); }); });
+    update(false);
   });
 </script>
 {% include 'public/_order_models_script.html' %}

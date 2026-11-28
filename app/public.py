@@ -23,6 +23,7 @@ from app.helpers import (
 import secrets
 
 from app.estimate import describe_combined
+from app.materials import offered_materials
 
 public_bp = Blueprint('public', __name__)
 
@@ -83,7 +84,7 @@ def home():
 @public_bp.route('/about')
 def about():
     business = get_business_settings()
-    materials = [f for f in Filament.query.order_by(Filament.name).all() if f.in_stock]
+    materials = [m for m in offered_materials() if m.in_stock_colors]
     return render_template('public/about.html', business=business, materials=materials,
                            testimonials=public_testimonials(limit=3), rating=rating_summary())
 
@@ -164,6 +165,32 @@ def track_order():
     return render_template('public/track_order.html', business=business, order=order, searched=searched)
 
 
+def _main_material_choice(form):
+    """The customer's main material choice from step 3: (Material|None, Filament|None).
+    "Any colour" of a material resolves to its first in-stock colour for pricing."""
+    from app.models import Material
+    raw_type = (form.get('material_type') or '').strip()
+    material = Material.query.get(int(raw_type)) if raw_type.isdigit() else None
+    color = None
+    color_id = form.get('material_color', type=int)
+    if color_id:
+        color = Filament.query.get(color_id)
+        if color and material and color.material_id != material.id:
+            color = None  # a colour from a different material than the one picked
+        if color and not material:
+            material = color.material_type
+    return material, color
+
+
+def _fallback_filament_id(form):
+    material, color = _main_material_choice(form)
+    if color and color.in_stock:
+        return color.id
+    if material and material.in_stock_colors:
+        return material.in_stock_colors[0].id
+    return None
+
+
 def _order_print_estimate(files, form, business):
     """Re-price the customer's model files server-side at submission time, using the
     materials they assigned per object (form fields ``part_material_<file>_<object>``)
@@ -177,6 +204,7 @@ def _order_print_estimate(files, form, business):
     from app.mesh import MeshError, analyse_mesh, SUPPORTED_EXTENSIONS
 
     parts = []
+    fallback = _fallback_filament_id(form)
     for i, file in enumerate(files):
         if not file or not file.filename:
             continue
@@ -195,7 +223,7 @@ def _order_print_estimate(files, form, business):
         for j, obj in enumerate(mesh.objects):
             parts.append({
                 'name': obj.name, 'file': file.filename, 'volume_cm3': obj.volume_cm3,
-                'filament_id': form.get(f'part_material_{i}_{j}', type=int),
+                'filament_id': form.get(f'part_material_{i}_{j}', type=int) or fallback,
             })
     if not parts:
         return None
@@ -219,7 +247,7 @@ def order_form():
     if request.method == 'POST':
         if not _turnstile_ok(business):
             flash('Please complete the verification challenge and try again.')
-            return render_template_mobile_aware('public/order_form.html', business=business, filaments=filaments, support_filament=support_filament)
+            return render_template_mobile_aware('public/order_form.html', business=business, filaments=filaments, support_filament=support_filament, materials=offered_materials())
 
         name = request.form.get('name', '').strip()
         phone = request.form.get('phone', '').strip()
@@ -232,7 +260,7 @@ def order_form():
 
         if not name or not phone or not email:
             flash('Please fill in your name, phone number, and email.')
-            return render_template_mobile_aware('public/order_form.html', business=business, filaments=filaments, support_filament=support_filament)
+            return render_template_mobile_aware('public/order_form.html', business=business, filaments=filaments, support_filament=support_filament, materials=offered_materials())
 
         client = Client.query.filter_by(email=email).first()
         if not client:
@@ -245,8 +273,15 @@ def order_form():
 
         request_number = generate_request_number()
 
-        materials = request.form.getlist('materials')
-        other_material = request.form.get('other_material', '').strip()
+        chosen_material, chosen_color = _main_material_choice(request.form)
+        material_choice = (request.form.get('material_type') or '').strip()
+        other_material = request.form.get('other_material', '').strip() if material_choice == 'other' else ''
+        if chosen_color:
+            materials = [f'{chosen_material.display_name} · {chosen_color.color or chosen_color.name}']
+        elif chosen_material:
+            materials = [f'{chosen_material.display_name} · any colour']
+        else:
+            materials = []
 
         uploaded_models = request.files.getlist('model_files') if model_source == 'has_model' else []
         print_estimate = _order_print_estimate(uploaded_models, request.form, business)
@@ -263,6 +298,8 @@ def order_form():
             'reference_images': reference_images,
             'materials': materials,
             'other_material': other_material,
+            'material_id': chosen_material.id if chosen_material else None,
+            'color_id': chosen_color.id if chosen_color else None,
             'notes': request.form.get('notes', '').strip(),
             'multi_material': request.form.get('multi_material') == 'on',
             'clean_supports': request.form.get('clean_supports') == 'on',
@@ -291,6 +328,8 @@ def order_form():
                 summary_html_lines.append(f'Description: {order_details["description"]}')
             if materials:
                 summary_html_lines.append(f'Materials: {", ".join(materials)}')
+            if other_material:
+                summary_html_lines.append(f'Other material requested: {other_material}')
             if order_details['multi_material']:
                 summary_html_lines.append('Multi-material print')
             if order_details['clean_supports']:
@@ -317,7 +356,7 @@ def order_form():
         _send_order_confirmation(business, new_request, client, order_details)
         return render_template_mobile_aware('public/order_confirmation.html', business=business, order=new_request)
 
-    return render_template_mobile_aware('public/order_form.html', business=business, filaments=filaments, support_filament=support_filament)
+    return render_template_mobile_aware('public/order_form.html', business=business, filaments=filaments, support_filament=support_filament, materials=offered_materials())
 
 
 @public_bp.route('/order/estimate', methods=['POST'])
