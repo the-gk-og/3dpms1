@@ -197,7 +197,7 @@
 
 {% block scripts %}
 {% set est_colors = {} %}
-{% for line in (order_estimate_lines or []) %}{% set _ = est_colors.setdefault(line.file, []).append(line.color or line.filament) %}{% endfor %}
+{% for line in (order_estimate_lines or []) %}{% set _ = est_colors.setdefault(line.file, []).append(line.hex or line.color or line.filament) %}{% endfor %}
 <script type="application/json" id="req-preview-colors">{{ est_colors|tojson }}</script>
 <script src="{{ url_for('static', filename='js/model-viewer.js') }}"></script>
 <script>
@@ -221,7 +221,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return r.arrayBuffer();
       }).then(function (buf) { return ModelViewer.parse(buf, btn.dataset.name); }).then(function (objs) {
         holder.querySelector('.req-preview-head').textContent = btn.dataset.name + (objs.length > 1 ? ' · ' + objs.length + ' objects' : '');
-        viewer.setObjects(objs.map(function (o, j) { return { positions: o.positions, color: ModelViewer.colorFor(names[j] || '', j) }; }));
+        viewer.setObjects(objs.map(function (o, j) { return { positions: o.positions, color: /^#[0-9a-f]{6}$/i.test(names[j] || '') ? names[j] : ModelViewer.colorFor(names[j] || '', j) }; }));
       }).catch(function (err) {
         holder.querySelector('.req-preview-head').textContent = btn.dataset.name + ' — ' + ((err && err.message) || 'preview unavailable');
       });

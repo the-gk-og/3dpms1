@@ -97,7 +97,7 @@ def estimate_for_mesh(mesh, filaments, business):
 
     estimates = []
     for f in filaments:
-        density = density_for(f.material or f.name)
+        density = getattr(f, 'density', None) or density_for(f.material or f.name)
         grams = mesh.volume_cm3 * density * cfg['fill_factor']
         hours = grams / cfg['grams_per_hour']
         price = calculate_line_price('print', f, grams, 0, hours, hourly_rate)
@@ -202,7 +202,7 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
         f = by_id.get(part.get('filament_id')) or fallback
         if f is None:
             continue
-        grams = volume * density_for(f.material or f.name) * cfg['fill_factor']
+        grams = volume * (getattr(f, 'density', None) or density_for(f.material or f.name)) * cfg['fill_factor']
         part_hours = grams / cfg['grams_per_hour']
         cost = grams / 1000.0 * f.sell_price_per_kg
         material_cost += cost
@@ -211,7 +211,7 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
         used_materials.add(f.id)
         lines.append({
             'name': str(part.get('name') or 'Object')[:120], 'file': str(part.get('file') or '')[:200],
-            'filament_id': f.id, 'filament': f.name, 'color': f.color or '',
+            'filament_id': f.id, 'filament': f.name, 'color': f.color or '', 'hex': getattr(f, 'swatch', None) or '',
             'chosen': part.get('filament_id') in by_id,
             'grams': round(grams, 1), 'hours': round(part_hours, 1),
         })

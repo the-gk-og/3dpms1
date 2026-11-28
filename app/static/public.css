@@ -1867,3 +1867,56 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .order-dropzone-sm .order-dropzone-body {
   min-height: 46px; padding: 0.55rem 0.75rem; display: flex; align-items: center; justify-content: center; gap: 0.55rem;
 }
+
+/* ==== Order form: material type → colour ==== */
+.mat-pick, .color-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.mat-pick legend, .color-pick legend { padding: 0; margin-bottom: 0.45rem; }
+.mat-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.5rem; }
+.mat-pick legend { grid-column: 1 / -1; }
+.mat-option { position: relative; display: block; cursor: pointer; }
+.mat-option input { position: absolute; opacity: 0; pointer-events: none; }
+.mat-option > span {
+  display: grid; gap: 0.2rem; height: 100%; padding: 0.7rem 0.85rem; border-radius: 12px;
+  border: 1px solid var(--border-strong); background: var(--panel); transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.mat-option strong { font-size: 0.92rem; }
+.mat-option strong em { font-style: normal; font-weight: 500; color: var(--text-muted); font-size: 0.8rem; }
+.mat-option small { color: var(--text-muted); font-size: 0.8rem; font-weight: 400; line-height: 1.4; }
+.mat-option input:checked + span { border-color: var(--accent-solid); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-solid); }
+.mat-option input:focus-visible + span { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+.mat-option:hover > span { border-color: var(--text-faint); }
+.mat-option.is-out { cursor: not-allowed; opacity: 0.55; }
+.mat-option .mat-out { color: var(--danger); }
+.mat-option-swatches { display: flex; gap: 3px; margin-top: 0.25rem; align-items: center; }
+.mat-option-swatches i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.2); }
+.mat-option-swatches b { font-size: 0.72rem; color: var(--text-muted); margin-left: 2px; font-weight: 600; }
+
+.color-pick { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.color-pick legend { width: 100%; }
+.color-pick[hidden], .other-request[hidden] { display: none; }
+.color-chip { position: relative; cursor: pointer; }
+.color-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.color-chip > span {
+  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.8rem 0.45rem 0.5rem; border-radius: 999px;
+  border: 1px solid var(--border-strong); background: var(--panel); font-size: 0.875rem; font-weight: 500;
+  transition: border-color 0.15s, background 0.15s;
+}
+.color-chip i { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); flex: none; }
+.color-chip i.any { background: conic-gradient(#d33b33, #f2c933, #3fa35b, #3a7bd5, #8b5cc7, #d33b33); }
+.color-chip input:checked + span { border-color: var(--accent-solid); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-solid); }
+.color-chip input:focus-visible + span { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+.color-chip.is-out { cursor: not-allowed; opacity: 0.5; }
+.color-chip small { color: var(--text-muted); font-size: 0.75rem; }
+@media (max-width: 520px) {
+  .mat-pick { grid-template-columns: 1fr; }
+  .color-chip > span { min-height: 44px; }
+}
+
+/* About page: materials grouped by type */
+.about-material-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 2rem; }
+.about-material-type { padding: 1.25rem; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.about-material-type-head strong { font-size: 1.05rem; }
+.about-material-type-head small { color: var(--text-muted); margin-left: 0.3rem; }
+.about-material-type p { margin: 0.35rem 0 0; color: var(--text-muted); font-size: 0.875rem; }
+.about-material-type .about-materials { justify-content: flex-start; margin-top: 0.85rem; }
+.about-material-type .swatch { background-image: none !important; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }

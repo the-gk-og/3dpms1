@@ -127,7 +127,47 @@ class BusinessSettings(db.Model):
     portal_sign_in_email_body_html = db.Column(db.Text)
 
 
+class Material(db.Model):
+    """A material type (e.g. "PLA Matte" by Bambu) — the template for its colours.
+
+    Holds the defaults its colours inherit (prices, density) and what customers see
+    when picking a material on the order form. Each colour is a Filament row with its
+    own stock/spools; a colour can override the prices (Filament.custom_pricing).
+    See app/materials.py for templates and how values flow down to colours.
+    """
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    brand = db.Column(db.String(100))
+    density = db.Column(db.Float)                 # g/cm³, used by instant estimates
+    cost_per_kg = db.Column(db.Float, nullable=False, default=0.0)
+    price_per_kg = db.Column(db.Float, nullable=False, default=0.0)
+    description = db.Column(db.String(300))       # short, customer-facing
+    notes = db.Column(db.Text)                    # staff-only
+    is_other = db.Column(db.Boolean, default=False)   # the "Other" catch-all category
+    active = db.Column(db.Boolean, default=True)      # offered on the order form
+    sort_order = db.Column(db.Integer, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    colors = db.relationship('Filament', backref='material_type', lazy=True,
+                             order_by='Filament.color')
+
+    @property
+    def display_name(self):
+        return f'{self.name} ({self.brand})' if self.brand else self.name
+
+    @property
+    def total_remaining_g(self):
+        return sum(c.total_remaining_g for c in self.colors)
+
+    @property
+    def in_stock_colors(self):
+        return [c for c in self.colors if c.in_stock]
+
+
 class Filament(db.Model):
+    """One colour of a material type (see Material) — the thing that has spools and
+    stock and is referenced by quote/invoice items. name/material/brand and (unless
+    custom_pricing) the prices are kept in sync with its Material by app/materials.py,
+    so older code that reads them directly keeps working."""
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
     brand = db.Column(db.String(100))
@@ -138,7 +178,20 @@ class Filament(db.Model):
     charge_per_gram = db.Column(db.Float, nullable=False, default=0.0)
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    material_id = db.Column(db.Integer, db.ForeignKey('material.id'))
+    color_hex = db.Column(db.String(7))           # swatch colour, '#rrggbb'
+    custom_pricing = db.Column(db.Boolean, default=False)  # True = own prices, not the material's
     spools = db.relationship('FilamentSpool', backref='filament', lazy=True, cascade='all, delete-orphan')
+
+    @property
+    def density(self):
+        m = self.material_type
+        return m.density if m and m.density else None
+
+    @property
+    def swatch(self):
+        from app.materials import guess_hex
+        return self.color_hex or guess_hex(self.color or self.name)
 
     @property
     def sell_price_per_kg(self):

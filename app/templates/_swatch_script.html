@@ -1,0 +1,40 @@
+<script>
+/* Keeps each swatch field's colour picker, hex box, eyedropper and quick picks in sync. */
+document.addEventListener('DOMContentLoaded', function () {
+  var canEyedrop = typeof window.EyeDropper === 'function';
+  function norm(v) {
+    v = (v || '').trim().replace(/^#?/, '#');
+    if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
+  }
+  document.querySelectorAll('[data-swatch-field]').forEach(function (field) {
+    var color = field.querySelector('input[type="color"]');
+    var hex = field.querySelector('.swatch-hex');
+    var drop = field.querySelector('.swatch-eyedropper');
+    function set(v, from) {
+      v = norm(v);
+      if (!v) return false;
+      if (from !== 'color') color.value = v;
+      if (from !== 'hex') hex.value = v;
+      hex.classList.remove('is-invalid');
+      field.querySelectorAll('.swatch-presets button').forEach(function (b) { b.classList.toggle('is-active', b.dataset.hex === v); });
+      return true;
+    }
+    color.addEventListener('input', function () { set(color.value, 'color'); });
+    color.addEventListener('change', function () { set(color.value, 'color'); });
+    hex.addEventListener('input', function () { if (!set(hex.value, 'hex')) hex.classList.add('is-invalid'); });
+    hex.addEventListener('blur', function () { if (!norm(hex.value)) { hex.value = color.value; hex.classList.remove('is-invalid'); } });
+    field.querySelector('.swatch-presets').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-hex]');
+      if (b) set(b.dataset.hex);
+    });
+    if (canEyedrop) {
+      drop.hidden = false;
+      drop.addEventListener('click', function () {
+        new window.EyeDropper().open().then(function (res) { set(res.sRGBHex); }).catch(function () { /* cancelled */ });
+      });
+    }
+    set(color.value);
+  });
+});
+</script>

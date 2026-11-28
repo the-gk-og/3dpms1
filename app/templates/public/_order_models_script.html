@@ -2,7 +2,7 @@
    are on, per-object material pickers and a live combined estimate. Progressive
    enhancement — the form submits the same without any of this. #}
 {% set filament_data = [] %}
-{% for f in filaments if f.in_stock %}{% set _ = filament_data.append({'id': f.id, 'name': f.name, 'color': f.color or ''}) %}{% endfor %}
+{% for f in filaments if f.in_stock %}{% set _ = filament_data.append({'id': f.id, 'name': f.name, 'color': f.color or f.name, 'hex': f.swatch, 'material': (f.material_type.display_name if f.material_type else (f.material or 'Other'))}) %}{% endfor %}
 <script type="application/json" id="order-filaments">{{ filament_data|tojson }}</script>
 <script src="{{ url_for('static', filename='js/model-viewer.js') }}"></script>
 <script>
@@ -33,13 +33,32 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   function money(n) { return '$' + Number(n).toLocaleString(); }
   function dims(d) { return d.x + ' × ' + d.y + ' × ' + d.z + ' mm'; }
-  function defaultFilament() {
-    var ticked = document.querySelectorAll('input[name="materials"]:checked');
-    return ticked.length === 1 ? parseInt(ticked[0].dataset.filamentId, 10) || null : null;
+  // The customer's main choice from step 3: a specific colour, or the first in-stock
+  // colour of the chosen material ("any colour"), or nothing yet. Parts without their
+  // own pick use it (the server does the same when the order is submitted).
+  function mainChoice() {
+    var color = document.querySelector('input[name="material_color"]:checked');
+    if (color && color.value && !color.disabled) return parseInt(color.value, 10);
+    var mat = document.querySelector('input[name="material_type"]:checked');
+    if (mat && /^\d+$/.test(mat.value)) {
+      var group = document.querySelector('.color-pick[data-material="' + mat.value + '"]');
+      if (group && group.dataset.first) return parseInt(group.dataset.first, 10);
+    }
+    return null;
   }
+  function filamentFor(card, j) { return card.materials[j] || mainChoice(); }
   function colourFor(card, j) {
-    var f = byId[card.materials[j]];
-    return ModelViewer.colorFor(f ? (f.color || f.name) : '', j);
+    var f = byId[filamentFor(card, j)];
+    return f && f.hex ? f.hex : ModelViewer.colorFor(f ? f.color : '', j);
+  }
+  function recolourAll() {
+    cards.forEach(function (card) {
+      (card.objects || card.preview || []).forEach(function (_, j) {
+        if (card.viewer) card.viewer.setColor(j, colourFor(card, j));
+        var sw = card.objectsEl.querySelectorAll('.pub-swatch')[j];
+        if (sw) sw.style.background = colourFor(card, j);
+      });
+    });
   }
 
   function clear() {
@@ -152,8 +171,7 @@ document.addEventListener('DOMContentLoaded', function () {
     card.warnings = data.warnings || [];
     card.meta.textContent = dims(data.dimensions_mm) + (card.objects.length > 1 ? ' · ' + card.objects.length + ' objects' : '');
     if (!card.cached.materials) {
-      var dflt = defaultFilament();
-      card.cached.materials = card.objects.map(function () { return dflt; });
+      card.cached.materials = card.objects.map(function () { return null; });  // null = main choice
     }
     card.materials = card.cached.materials;  // shared, so picks survive re-renders
     renderObjects(card);
@@ -173,11 +191,14 @@ document.addEventListener('DOMContentLoaded', function () {
       var sel = el('select', 'pub-model-material');
       sel.name = 'part_material_' + card.index + '_' + j;
       sel.setAttribute('aria-label', 'Material for ' + o.name);
-      var none = el('option', null, 'Not sure — leave it to us'); none.value = ''; sel.appendChild(none);
+      var none = el('option', null, 'Same as my main choice'); none.value = ''; sel.appendChild(none);
+      var groups = {};
       filaments.forEach(function (f) {
-        var opt = el('option', null, f.name); opt.value = f.id;
+        var g = groups[f.material];
+        if (!g) { g = groups[f.material] = document.createElement('optgroup'); g.label = f.material; sel.appendChild(g); }
+        var opt = el('option', null, f.color); opt.value = f.id;
         if (card.materials[j] === f.id) opt.selected = true;
-        sel.appendChild(opt);
+        g.appendChild(opt);
       });
       sel.addEventListener('change', function () {
         card.materials[j] = parseInt(sel.value, 10) || null;
@@ -204,6 +225,10 @@ document.addEventListener('DOMContentLoaded', function () {
     r.addEventListener('change', showEstimate);
   });
 
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="material_type"], input[name="material_color"]'), function (r) {
+    r.addEventListener('change', function () { recolourAll(); scheduleTotal(); });
+  });
+
   ['multi_material', 'clean_supports'].forEach(function (name) {
     var cb = document.querySelector('input[name="' + name + '"]');
     if (cb) cb.addEventListener('change', scheduleTotal);
@@ -219,7 +244,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var parts = [];
     cards.forEach(function (c) {
       (c.objects || []).forEach(function (o, j) {
-        parts.push({ name: o.name, volume_cm3: o.volume_cm3, filament_id: c.materials[j] || null });
+        parts.push({ name: o.name, volume_cm3: o.volume_cm3, filament_id: filamentFor(c, j) || null });
       });
     });
     var total = box.querySelector('.pub-estimate-total'), breakdown = box.querySelector('.pub-estimate-breakdown'),

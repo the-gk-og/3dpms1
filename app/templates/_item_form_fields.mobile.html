@@ -23,8 +23,12 @@
       <label>Filament</label>
       <select name="filament_id">
         <option value="">None</option>
-        {% for f in filaments %}
-        <option value="{{ f.id }}"{% if item and item.filament_id == f.id %} selected{% endif %}>{{ f.name }} (${{ "%.2f"|format(f.sell_price_per_kg) }}/kg)</option>
+        {% for group in filaments|groupby('material') %}
+        <optgroup label="{{ group.grouper or 'Other' }}">
+          {% for f in group.list %}
+          <option value="{{ f.id }}"{% if item and item.filament_id == f.id %} selected{% endif %}>{{ f.color or f.name }} — ${{ "%.2f"|format(f.sell_price_per_kg) }}/kg{% if not f.in_stock %} (out of stock){% endif %}</option>
+          {% endfor %}
+        </optgroup>
         {% endfor %}
       </select>
     </div>
