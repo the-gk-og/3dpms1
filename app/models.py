@@ -88,6 +88,15 @@ class BusinessSettings(db.Model):
     order_notification_email_body_html = db.Column(db.Text)
     invoice_paid_notification_email_subject = db.Column(db.String(300))
     invoice_paid_notification_email_body_html = db.Column(db.Text)
+    signed_quote_notification_email_subject = db.Column(db.String(300))
+    signed_quote_notification_email_body_html = db.Column(db.Text)
+    # Which owner notifications to send (see OWNER_NOTIFICATIONS in app/helpers.py).
+    # NULL is treated as on, so existing installs keep getting everything.
+    notify_new_order = db.Column(db.Boolean, default=True)
+    notify_contact = db.Column(db.Boolean, default=True)
+    notify_signed_quote = db.Column(db.Boolean, default=True)
+    notify_feedback = db.Column(db.Boolean, default=True)
+    notify_payments = db.Column(db.Boolean, default=True)
     # Cloudflare Turnstile (bot protection) — optional, forms skip verification if unset
     turnstile_site_key = db.Column(db.String(200))
     turnstile_secret_key = db.Column(EncryptedString(500))

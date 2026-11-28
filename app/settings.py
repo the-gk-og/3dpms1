@@ -33,7 +33,9 @@ def settings():
     users = User.query.order_by(User.username).all() if tab == 'users' else None
     from app.models import Filament
     filaments = Filament.query.order_by(Filament.name).all()
-    return render_template('settings.html', business=business, active_tab=tab, users=users, filaments=filaments)
+    from app.helpers import OWNER_NOTIFICATIONS
+    return render_template('settings.html', business=business, active_tab=tab, users=users, filaments=filaments,
+                           owner_notifications=OWNER_NOTIFICATIONS)
 
 
 @settings_bp.route('/save', methods=['POST'])
@@ -142,6 +144,12 @@ def save_settings():
         business.order_notification_email_body_html = request.form.get('order_notification_email_body_html', '')
         business.invoice_paid_notification_email_subject = request.form.get('invoice_paid_notification_email_subject', '')
         business.invoice_paid_notification_email_body_html = request.form.get('invoice_paid_notification_email_body_html', '')
+        business.signed_quote_notification_email_subject = request.form.get('signed_quote_notification_email_subject', '')
+        business.signed_quote_notification_email_body_html = request.form.get('signed_quote_notification_email_body_html', '')
+        if request.form.get('owner_notifications_form'):
+            from app.helpers import OWNER_NOTIFICATIONS
+            for _event, flag, _label in OWNER_NOTIFICATIONS:
+                setattr(business, flag, request.form.get(flag) == 'on')
         business.auto_survey_enabled = request.form.get('auto_survey_enabled') == 'on'
         try:
             business.auto_survey_delay_days = max(0, int(request.form.get('auto_survey_delay_days', 3) or 0))
@@ -364,6 +372,36 @@ EMAIL_PREVIEW_SAMPLES = {
             'contact_email': 'jamie@example.com', 'document_number': 'REQ-2026-0017',
             'summary': 'Type: Has model \u00b7 Materials: PLA, PETG',
             'dashboard_link': 'https://example.com/dash/requests/17',
+        },
+    },
+    'signed_quote_notification': {
+        'label': 'Signed Quote Notification (to you)',
+        'default_subject': 'Signed quote received \u2014 {{document_number}} from {{client_name}}',
+        'context': {
+            'business_name': '{business_name}', 'client_name': 'Jamie Smith',
+            'document_number': 'REF-2026-0017', 'total': '184.50',
+            'uploaded_at': '24 July 2026, 09:14 AM UTC',
+            'note': 'They asked to be notified about order updates',
+            'dashboard_link': 'https://example.com/dash/quotes/17',
+        },
+    },
+    'feedback_notification': {
+        'label': 'New Feedback Notification (to you)',
+        'default_subject': 'New feedback: 5/5 from {{client_name}}',
+        'context': {
+            'business_name': '{business_name}', 'client_name': 'Jamie Smith', 'about': 'order REF-2026-0017',
+            'rating': 5, 'recommend': 'Yes', 'testimonial_ok': True,
+            'comments': 'Super quick turnaround and the parts fit perfectly first time.',
+            'improvements': '', 'dashboard_link': 'https://example.com/dash/feedback/3',
+        },
+    },
+    'part_payment_notification': {
+        'label': 'Deposit / Part Payment Notification (to you)',
+        'default_subject': 'Payment received on {{document_number}} \u2014 ${{amount}}',
+        'context': {
+            'business_name': '{business_name}', 'client_name': 'Jamie Smith', 'document_number': 'INV-2026-0091',
+            'amount': '92.25', 'paid_to_date': '92.25', 'total': '184.50', 'balance': '92.25',
+            'dashboard_link': 'https://example.com/dash/invoices/91',
         },
     },
     'invoice_paid_notification': {

@@ -18,7 +18,7 @@ from app.helpers import (
     EmailNotConfiguredError, signed_uploads_dir, order_uploads_dir,
     ALLOWED_SIGNED_COPY_EXTENSIONS, ALLOWED_ORDER_FILE_EXTENSIONS, MAX_UPLOAD_SIZE_BYTES,
     verify_turnstile, render_template as render_template_mobile_aware,
-    default_email_html, find_trackable_order,
+    default_email_html, find_trackable_order, MAX_NOTIFICATION_ATTACHMENT_BYTES,
 )
 import secrets
 
@@ -129,7 +129,8 @@ def contact():
                 custom_html = render_email_template(business.contact_notification_email_body_html, context, escape_html=True)
                 html_body = custom_html or default_email_html('contact_notification', context, business)
                 body_text = html_to_text(html_body)
-                notify_admin_new_submission(business, subject=subject, body_text=body_text, html_body=html_body)
+                notify_admin_new_submission(business, subject=subject, body_text=body_text, html_body=html_body,
+                                            event='contact')
             except EmailNotConfiguredError:
                 pass  # Message was still received via the form; email just isn't set up.
             except Exception:
@@ -306,7 +307,8 @@ def order_form():
             custom_html = render_email_template(business.order_notification_email_body_html, context, escape_html=True)
             html_body = custom_html or default_email_html('order_notification', context, business)
             body_text = html_to_text(html_body)
-            notify_admin_new_submission(business, subject=subject, body_text=body_text, html_body=html_body)
+            notify_admin_new_submission(business, subject=subject, body_text=body_text, html_body=html_body,
+                                        event='new_order')
         except EmailNotConfiguredError:
             pass
         except Exception:
@@ -429,6 +431,38 @@ def order_estimate_total():
                                      support_filament=support))
 
 
+_SIGNED_COPY_MIME = {'pdf': 'application/pdf', 'png': 'image/png', 'jpg': 'image/jpeg', 'jpeg': 'image/jpeg'}
+
+
+def _notify_signed_quote(business, quote, stored_name, original_name, ext):
+    """Tell the owner a signed quote came in, attaching the file when it's small
+    enough to email. Best-effort — never blocks the customer's upload."""
+    try:
+        client_name = quote.client.name if quote.client else 'A client'
+        context = {
+            'business_name': business.name or '', 'client_name': client_name,
+            'document_number': quote.client_number, 'total': f'{quote.total or 0:,.2f}',
+            'uploaded_at': quote.signed_copy_uploaded_at.strftime('%d %B %Y, %I:%M %p UTC'),
+            'note': 'They asked to be notified about order updates' if quote.notify_me else '',
+            'dashboard_link': url_for('main.quote_detail', quote_id=quote.id, _external=True),
+        }
+        default_subject = f'Signed quote received — {quote.client_number} from {client_name}'
+        subject = render_email_template(business.signed_quote_notification_email_subject, context) or default_subject
+        custom_html = render_email_template(business.signed_quote_notification_email_body_html, context, escape_html=True)
+        html_body = custom_html or default_email_html('signed_quote_notification', context, business)
+
+        attachment = None
+        path = os.path.join(signed_uploads_dir(), stored_name)
+        if os.path.getsize(path) <= MAX_NOTIFICATION_ATTACHMENT_BYTES:
+            with open(path, 'rb') as fh:
+                attachment = (fh.read(), f'{quote.client_number}-signed-{original_name}',
+                              _SIGNED_COPY_MIME.get(ext, 'application/octet-stream'))
+        notify_admin_new_submission(business, subject=subject, body_text=html_to_text(html_body),
+                                    html_body=html_body, event='signed_quote', attachment=attachment)
+    except Exception:
+        pass
+
+
 @public_bp.route('/q/<token>/upload', methods=['GET', 'POST'])
 @limiter.limit('10 per minute', methods=['POST'])
 def upload_signed_quote(token):
@@ -466,6 +500,7 @@ def upload_signed_quote(token):
         if quote.status in ('Draft', 'Sent'):
             quote.status = 'Accepted'
         db.session.commit()
+        _notify_signed_quote(business, quote, stored_name, safe_name, ext)
 
         return render_template('upload_signed_quote.html', quote=quote, business=business, uploaded=True)
 
@@ -530,16 +565,19 @@ def feedback_survey(token):
         db.session.commit()
 
         try:
+            who = survey.respondent_name or (survey.client.name if survey.client else 'A customer')
+            about = (f'order {survey.job.client_number}' if survey.job else 'their experience')
+            context = {
+                'business_name': business.name or '', 'client_name': who, 'about': about,
+                'rating': survey.rating or 0, 'comments': survey.comments or '',
+                'improvements': survey.improvements or '', 'testimonial_ok': bool(survey.testimonial_ok),
+                'recommend': {True: 'Yes', False: 'No'}.get(survey.would_recommend, '—'),
+                'dashboard_link': url_for('feedback.detail', survey_id=survey.id, _external=True),
+            }
+            html_body = default_email_html('feedback_notification', context, business)
             notify_admin_new_submission(
-                business,
-                subject=f'New feedback received — {survey.job.display_number if survey.job else survey.client.name}',
-                body_text=(
-                    f'Rating: {survey.rating}/5\n'
-                    f'Would recommend: {"Yes" if survey.would_recommend else ("No" if survey.would_recommend is False else "—")}\n'
-                    f'Comments: {survey.comments or "(none)"}\n'
-                    f'Could improve: {survey.improvements or "(none)"}'
-                ),
-            )
+                business, subject=f'New feedback: {survey.rating}/5 from {who}',
+                body_text=html_to_text(html_body), html_body=html_body, event='feedback')
         except Exception:
             pass  # best-effort — the response itself is already saved
 
@@ -689,7 +727,8 @@ def stripe_webhook():
                 custom_html = render_email_template(business.invoice_paid_notification_email_body_html, context, escape_html=True)
                 html_body = custom_html or default_email_html('invoice_paid_notification', context, business)
                 body_text = html_to_text(html_body)
-                notify_admin_new_submission(business, subject=subject, body_text=body_text, html_body=html_body)
+                notify_admin_new_submission(business, subject=subject, body_text=body_text, html_body=html_body,
+                                            event='payments')
             except Exception:
                 # Best-effort notification only \u2014 the invoice is already marked paid above,
                 # so a broken SMTP config must never turn into a 500 back to Stripe (which
