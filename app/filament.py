@@ -110,16 +110,30 @@ def edit_material(material_id):
 @filament_bp.route('/materials/<int:material_id>/delete', methods=['POST'])
 @login_required
 def delete_material(material_id):
+    """Delete a material type together with its colours and their spools."""
     m = Material.query.get_or_404(material_id)
-    if m.colors:
-        flash(f'Remove or move the colours in {m.display_name} first.')
-        return redirect(url_for('filament.index') + f'#material-{m.id}')
     name = m.display_name
+    colours = list(m.colors)
+    for c in colours:
+        _remove_colour(c)
     db.session.delete(m)
     db.session.commit()
-    log_audit('material_deleted', target_type='material', target_id=material_id, detail=name)
-    flash(f'{name} deleted')
+    detail = f'{name} ({len(colours)} colour{"s" if len(colours) != 1 else ""})'
+    log_audit('material_deleted', target_type='material', target_id=material_id, detail=detail)
+    flash(f'{detail} deleted')
     return redirect(url_for('filament.index'))
+
+
+def _remove_colour(colour):
+    """Delete one colour (its spools go with it). Quote/invoice lines that used it
+    keep their saved prices and descriptions but no longer point at it, and the
+    clean-supports setting is cleared if it was this colour."""
+    from app.models import BusinessSettings, InvoiceItem, QuoteItem
+    QuoteItem.query.filter_by(filament_id=colour.id).update({'filament_id': None}, synchronize_session=False)
+    InvoiceItem.query.filter_by(filament_id=colour.id).update({'filament_id': None}, synchronize_session=False)
+    BusinessSettings.query.filter_by(estimate_support_filament_id=colour.id).update(
+        {'estimate_support_filament_id': None}, synchronize_session=False)
+    db.session.delete(colour)
 
 
 @filament_bp.route('/materials/<int:material_id>/colors/add', methods=['POST'])
@@ -228,11 +242,12 @@ def edit_filament(filament_id):
 def delete_filament(filament_id):
     filament = Filament.query.get_or_404(filament_id)
     filament_name = filament.name
-    db.session.delete(filament)
+    material_id = filament.material_id
+    _remove_colour(filament)
     db.session.commit()
     log_audit('filament_deleted', target_type='filament', target_id=filament_id, detail=filament_name)
-    flash('Filament deleted')
-    return redirect(url_for('filament.index'))
+    flash(f'{filament_name} deleted')
+    return redirect(url_for('filament.index') + (f'#material-{material_id}' if material_id else ''))
 
 
 @filament_bp.route('/<int:filament_id>/spool/add', methods=['POST'])

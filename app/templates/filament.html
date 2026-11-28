@@ -72,6 +72,12 @@
     <div class="mat-actions">
       <button type="button" class="btn-sm" onclick="toggleForm('color-add-{{ m.id }}')"><i class="fa fa-plus" aria-hidden="true"></i> Colour</button>
       <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('material-edit-{{ m.id }}')">Edit</button>
+      {% set n_spools = m.colors|sum(attribute='total_spools') %}
+      {% set what = m.display_name ~ (' and its ' ~ m.colors|length ~ ' colour' ~ ('s' if m.colors|length != 1 else '') ~ ' (' ~ n_spools ~ ' spool' ~ ('s' if n_spools != 1 else '') ~ ')' if m.colors else '') %}
+      <form method="post" action="{{ url_for('filament.delete_material', material_id=m.id) }}" class="mat-delete" onsubmit='return confirm({{ ("Delete " ~ what ~ "? This can\u2019t be undone. Quotes and invoices that used these colours keep their prices.")|tojson }})'>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-sm btn-secondary mat-delete-btn" aria-label="Delete {{ m.display_name }}"><i class="fa fa-trash-o" aria-hidden="true"></i> Delete</button>
+      </form>
     </div>
   </header>
   <div class="mat-meta">
@@ -100,12 +106,6 @@
         <button type="submit" class="btn-sm">Save material</button>
       </div>
     </form>
-    {% if not m.colors %}
-    <form method="post" action="{{ url_for('filament.delete_material', material_id=m.id) }}" onsubmit='return confirm({{ ("Delete " ~ m.display_name ~ "?")|tojson }})' style="margin-top: 0.5rem;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn-sm btn-danger">Delete material type</button>
-    </form>
-    {% endif %}
   </div>
 
   <div id="color-add-{{ m.id }}" class="collapsible-form">

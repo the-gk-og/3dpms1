@@ -1623,3 +1623,8 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 .swatch-presets button.is-active { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
 /* Buttons in the colour panel shouldn't stretch across the whole form */
 .color-detail form > button, .color-subform > button, .mat-card .collapsible-form form > button { justify-self: start; }
+.mat-delete { display: inline; margin: 0; }
+.mat-delete-btn { color: var(--text-muted); }
+.mat-delete-btn:hover { color: var(--danger); background: var(--danger-soft); }
+.mat-delete-btn { color: var(--danger) !important; }
+.mat-delete-btn:hover { border-color: var(--danger) !important; }

@@ -660,3 +660,5 @@ input[type="color"] { padding: 0.2rem; height: 46px; width: 100%; }
 .swatch-presets { display: flex; flex-wrap: wrap; gap: 8px; }
 .swatch-presets button { width: 32px; height: 32px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35); }
 .swatch-presets button.is-active { box-shadow: 0 0 0 2px var(--bg-dark), 0 0 0 4px var(--accent); }
+.mm-danger { background: transparent; color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
+.mm-material-edit { margin: 0.5rem 0 0.25rem; }
