@@ -1554,3 +1554,8 @@ body.md-editor-fullscreen-lock { overflow: hidden; }
 .error-page h1 { margin: 0 0 0.5rem; font-size: 1.5rem; }
 .error-message { margin: 0 auto 1.5rem; color: var(--text-muted); }
 .error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+
+/* ==== Settings: owner notification switches ==== */
+.owner-notify { display: grid; gap: 0.35rem; padding: 0.85rem 1rem; margin: 0.5rem 0 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); }
+.owner-notify-title { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.15rem; }
+.mv-wrap:has(.mv-message) .mv-hint { display: none; }

@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', function () {
   filaments.forEach(function (f) { byId[f.id] = f; });
   var csrf = (document.querySelector('input[name="csrf_token"]') || {}).value || '';
   var MAX_FILES = 5, MAX_BYTES = 15 * 1024 * 1024;
+  var touchDevice = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   var cards = [], run = 0, totalTimer = 0, totalRun = 0;
   // Per-file results, kept across re-renders so adding/removing a file doesn't
   // re-analyse (or re-preview) the others or forget their chosen materials.
@@ -64,7 +65,7 @@ document.addEventListener('DOMContentLoaded', function () {
       head.appendChild(card.meta);
       card.el.appendChild(head);
       card.stage = el('div', 'mv-wrap');
-      card.stage.appendChild(el('div', 'mv-hint', 'Drag to rotate · scroll or pinch to zoom · double-click to reset'));
+      card.stage.appendChild(el('div', 'mv-hint', touchDevice ? 'Drag sideways to spin the model' : 'Drag to rotate · scroll to zoom · double-click to reset'));
       card.el.appendChild(card.stage);
       card.objectsEl = el('div', 'pub-model-objects');
       card.el.appendChild(card.objectsEl);
@@ -99,7 +100,7 @@ document.addEventListener('DOMContentLoaded', function () {
         ' models — the other ' + skipped + ' will still be uploaded and included in your quote.'));
     }
     ws.hidden = cards.length === 0;
-    if (box) box.hidden = cards.length === 0;
+    showEstimate();
     scheduleTotal();
   });
 
@@ -189,6 +190,19 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     (card.warnings || []).forEach(function (w) { card.objectsEl.appendChild(el('div', 'pub-estimate-warning', w)); });
   }
+
+  // The estimate only makes sense for uploaded models — hide it entirely when the
+  // customer picks "Design or find one for me" (those orders are priced in the quote).
+  function designMode() {
+    var r = document.querySelector('input[name="model_source"]:checked');
+    return !!r && r.value === 'need_design';
+  }
+  function showEstimate() {
+    if (box) box.hidden = cards.length === 0 || designMode();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="model_source"]'), function (r) {
+    r.addEventListener('change', showEstimate);
+  });
 
   ['multi_material', 'clean_supports'].forEach(function (name) {
     var cb = document.querySelector('input[name="' + name + '"]');
