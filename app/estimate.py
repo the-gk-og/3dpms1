@@ -144,6 +144,16 @@ DEFAULT_MM_WASTE_PCT = 10.0
 DEFAULT_MM_TIME_PCT = 15.0
 DEFAULT_SUPPORT_PCT = 5.0
 MAX_PARTS = 50
+MAX_QUANTITY = 500
+
+
+def clamp_quantity(value):
+    """How many of a part the customer wants: an integer 1–MAX_QUANTITY (bad input → 1)."""
+    try:
+        qty = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return 1
+    return min(MAX_QUANTITY, max(1, qty))
 
 
 def per_part_fee(business):
@@ -176,7 +186,9 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
                       support_filament=None):
     """Price several objects together.
 
-    parts: [{'name': str, 'volume_cm3': float, 'filament_id': int|None, 'file': str?}]
+    parts: [{'name': str, 'volume_cm3': float, 'filament_id': int|None, 'file': str?,
+             'quantity': int? (1–500, default 1)}]
+    Weight, time and the per-part fee scale with each part's quantity.
     filaments: the filaments customers may choose (in stock).
     Returns a JSON-able dict with per-part lines, option surcharges and a ±25% range.
     """
@@ -188,6 +200,7 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
     warnings = []
 
     lines = []
+    piece_count = 0
     material_cost = 0.0
     model_grams = 0.0
     hours = 0.0
@@ -202,7 +215,9 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
         f = by_id.get(part.get('filament_id')) or fallback
         if f is None:
             continue
-        grams = volume * (getattr(f, 'density', None) or density_for(f.material or f.name)) * cfg['fill_factor']
+        qty = clamp_quantity(part.get('quantity', 1))
+        piece_count += qty
+        grams = qty * volume * (getattr(f, 'density', None) or density_for(f.material or f.name)) * cfg['fill_factor']
         part_hours = grams / cfg['grams_per_hour']
         cost = grams / 1000.0 * f.sell_price_per_kg
         material_cost += cost
@@ -213,7 +228,7 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
             'name': str(part.get('name') or 'Object')[:120], 'file': str(part.get('file') or '')[:200],
             'filament_id': f.id, 'filament': f.name, 'color': f.color or '', 'hex': getattr(f, 'swatch', None) or '',
             'chosen': part.get('filament_id') in by_id,
-            'grams': round(grams, 1), 'hours': round(part_hours, 1),
+            'quantity': qty, 'grams': round(grams, 1), 'hours': round(part_hours, 1),
         })
 
     if not lines:
@@ -240,7 +255,7 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
 
     total_hours = hours + extra_hours
     fee_each = per_part_fee(business)
-    part_fee = {'count': len(lines), 'each': round(fee_each, 2), 'total': round(fee_each * len(lines), 2)} if fee_each else None
+    part_fee = {'count': piece_count, 'each': round(fee_each, 2), 'total': round(fee_each * piece_count, 2)} if fee_each else None
     price = material_cost + support_cost + waste_cost + total_hours * hourly_rate + (part_fee['total'] if part_fee else 0)
     low, high = price_range(price)
     return {
@@ -250,6 +265,7 @@ def combined_estimate(parts, filaments, business, multi_material=False, clean_su
         'clean_supports': bool(clean_supports),
         'support': support,
         'part_fee': part_fee,
+        'pieces': piece_count,
         'grams': round(model_grams + support_grams, 1),
         'waste_grams': round((model_grams + support_grams) * mm['waste_pct'] / 100.0, 1) if is_multi else 0,
         'hours': round(total_hours, 1),
@@ -269,6 +285,9 @@ def describe_combined(est):
     parts = [f'{name} ≈{grams:.0f} g' for name, grams in mats.items()]
     if est.get('support'):
         parts.append(f'{est["support"]["filament"]} supports ≈{est["support"]["grams"]:.0f} g')
+    if any((line.get('quantity') or 1) > 1 for line in est['lines']):
+        counts = ', '.join(f'{line.get("quantity") or 1} × {line["name"]}' for line in est['lines'])
+        parts.append(f'{est.get("pieces") or sum(line.get("quantity") or 1 for line in est["lines"])} pieces: {counts}')
     mode = ' · multi-material' if est.get('multi_material') else ''
     fee = est.get('part_fee')
     fee_text = f', incl. {fee["count"]} × ${fee["each"]:.2f} per-part fee' if fee else ''

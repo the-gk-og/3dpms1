@@ -84,13 +84,13 @@
         <div class="detail-label">Instant Estimate Shown to Customer</div>
         <div class="req-estimate-total">${{ est.low }} – ${{ est.high }} <small>≈{{ '%.0f'|format(est.grams) }} g · ~{{ '%g'|format(est.hours) }} h{% if est.multi_material %} · incl. multi-material allowance{% endif %}</small></div>
         <table class="data-table req-estimate-table">
-          <thead><tr><th>Object</th><th>File</th><th>Material</th><th style="text-align: right;">Weight</th></tr></thead>
+          <thead><tr><th>Object</th><th style="text-align: right;">Qty</th><th>File</th><th>Material</th><th style="text-align: right;">Weight</th></tr></thead>
           <tbody>
             {% for line in est.lines %}
-            <tr><td>{{ line.name }}</td><td style="color: var(--text-muted);">{{ line.file }}</td><td>{{ line.filament }}{% if not line.chosen %} <span class="badge badge-muted">default</span>{% endif %}</td><td style="text-align: right;">≈{{ '%.0f'|format(line.grams) }} g</td></tr>
+            <tr><td>{{ line.name }}</td><td style="text-align: right;">{{ line.quantity or 1 }}</td><td style="color: var(--text-muted);">{{ line.file }}</td><td>{{ line.filament }}{% if not line.chosen %} <span class="badge badge-muted">default</span>{% endif %}</td><td style="text-align: right;">≈{{ '%.0f'|format(line.grams) }} g</td></tr>
             {% endfor %}
-            {% if est.support %}<tr><td>Clean supports</td><td></td><td>{{ est.support.filament }}</td><td style="text-align: right;">≈{{ '%.0f'|format(est.support.grams) }} g</td></tr>{% endif %}
-            {% if est.part_fee %}<tr><td>Per-part fee</td><td></td><td>{{ est.part_fee.count }} × ${{ '%.2f'|format(est.part_fee.each) }}</td><td style="text-align: right;">${{ '%.2f'|format(est.part_fee.total) }}</td></tr>{% endif %}
+            {% if est.support %}<tr><td>Clean supports</td><td></td><td></td><td>{{ est.support.filament }}</td><td style="text-align: right;">≈{{ '%.0f'|format(est.support.grams) }} g</td></tr>{% endif %}
+            {% if est.part_fee %}<tr><td>Per-part fee</td><td></td><td></td><td>{{ est.part_fee.count }} × ${{ '%.2f'|format(est.part_fee.each) }}</td><td style="text-align: right;">${{ '%.2f'|format(est.part_fee.total) }}</td></tr>{% endif %}
           </tbody>
         </table>
         <p style="margin: 0.35rem 0 0; font-size: 0.75rem; color: var(--text-muted);">Worked out automatically from the uploaded files at submission. A ballpark for the customer, not a quote.</p>

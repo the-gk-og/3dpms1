@@ -1920,3 +1920,22 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .about-material-type p { margin: 0.35rem 0 0; color: var(--text-muted); font-size: 0.875rem; }
 .about-material-type .about-materials { justify-content: flex-start; margin-top: 0.85rem; }
 .about-material-type .swatch { background-image: none !important; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
+
+/* ==== Order quantities ==== */
+/* Per-part "× qty" input next to each object's material picker on the order form. */
+.pub-model-object { grid-template-columns: auto 1fr minmax(0, 300px); }
+.pub-model-controls { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.pub-model-controls select.pub-model-material { flex: 1 1 auto; min-width: 0; width: auto; }
+.pub-form label.pub-model-qty { display: flex; align-items: center; gap: 0.25rem; flex: none; margin: 0; font-weight: 500; }
+.pub-model-qty-x { font-size: 0.85rem; color: var(--text-muted); }
+.pub-form .pub-model-qty input[type="number"] {
+  width: 4.25rem; margin-top: 0; padding: 0.5rem 0.4rem; font-size: 0.875rem; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pub-swatch.is-qty { background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--text-faint); border-radius: 3px; }
+@media (max-width: 600px) {
+  .pub-model-object { grid-template-columns: auto 1fr; }
+  .pub-model-controls { grid-column: 1 / -1; }
+  .pub-form .pub-model-qty input[type="number"] { font-size: 16px; } /* no iOS zoom on focus */
+}
+/* ==== /Order quantities ==== */

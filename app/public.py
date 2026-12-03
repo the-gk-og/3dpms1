@@ -200,7 +200,7 @@ def _order_print_estimate(files, form, business):
     """
     if not business.instant_estimate_enabled:
         return None
-    from app.estimate import combined_estimate
+    from app.estimate import clamp_quantity, combined_estimate
     from app.mesh import MeshError, analyse_mesh, SUPPORTED_EXTENSIONS
 
     parts = []
@@ -224,6 +224,7 @@ def _order_print_estimate(files, form, business):
             parts.append({
                 'name': obj.name, 'file': file.filename, 'volume_cm3': obj.volume_cm3,
                 'filament_id': form.get(f'part_material_{i}_{j}', type=int) or fallback,
+                'quantity': clamp_quantity(form.get(f'part_qty_{i}_{j}')),
             })
     if not parts:
         return None
@@ -430,7 +431,8 @@ def _send_order_confirmation(business, order, client, order_details):
         if custom_html:
             html_body = custom_html
         else:
-            context['estimate_lines'] = [(l['name'], l['filament'], l['grams']) for l in (est or {}).get('lines', [])]
+            context['estimate_lines'] = [((f"{l['quantity']} × " if (l.get('quantity') or 1) > 1 else '') + l['name'],
+                                          l['filament'], l['grams']) for l in (est or {}).get('lines', [])]
             if est and est.get('support'):
                 context['estimate_lines'].append(('Clean supports', est['support']['filament'], est['support']['grams']))
             html_body = default_email_html('order_confirmation', context, business)
@@ -448,7 +450,7 @@ def order_estimate_total():
     multi-material / clean-supports options. Volumes come from the browser (they
     were returned by /order/estimate) and are only used for this display — the
     estimate stored with an order is recomputed from the uploaded files."""
-    from app.estimate import combined_estimate
+    from app.estimate import clamp_quantity, combined_estimate
 
     business = get_business_settings()
     if not business.instant_estimate_enabled:
@@ -461,7 +463,8 @@ def order_estimate_total():
     for p in raw_parts[:50]:
         if isinstance(p, dict):
             parts.append({'name': p.get('name'), 'volume_cm3': p.get('volume_cm3'),
-                          'filament_id': p.get('filament_id') if isinstance(p.get('filament_id'), int) else None})
+                          'filament_id': p.get('filament_id') if isinstance(p.get('filament_id'), int) else None,
+                          'quantity': clamp_quantity(p.get('quantity', 1))})
     filaments = [f for f in Filament.query.order_by(Filament.name).all() if f.in_stock]
     support = Filament.query.get(business.estimate_support_filament_id) if business.estimate_support_filament_id else None
     return jsonify(combined_estimate(parts, filaments, business,
