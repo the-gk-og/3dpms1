@@ -19,9 +19,10 @@
   </ul>
   {% endif %}
   <dl class="qa-totals">
-    {% if summary_markup_amount or summary_surcharge_amount %}
+    {% if summary_markup_amount or summary_surcharge_amount or summary_discount_amount %}
     <div><dt>Subtotal</dt><dd>${{ '{:,.2f}'.format(summary_subtotal or 0) }}</dd></div>
     {% if summary_markup_amount %}<div><dt>Markup ({{ '%.1f'|format(summary_markup_percent) }}%)</dt><dd>${{ '{:,.2f}'.format(summary_markup_amount) }}</dd></div>{% endif %}
+    {% if summary_discount_amount %}<div class="qa-discount"><dt>{{ summary_discount_label }}</dt><dd>&minus;${{ '{:,.2f}'.format(summary_discount_amount) }}</dd></div>{% endif %}
     {% if summary_surcharge_amount %}<div><dt>Surcharge ({{ '%.1f'|format(quote.surcharge_percent) }}%)</dt><dd>${{ '{:,.2f}'.format(summary_surcharge_amount) }}</dd></div>{% endif %}
     {% endif %}
     <div class="qa-total"><dt>Total</dt><dd>${{ '{:,.2f}'.format(quote.total or 0) }}</dd></div>

@@ -3,6 +3,7 @@
 {% from '_item_form_fields.html' import item_type_fields %}
 {% from '_payment_fields.html' import payment_surcharge_fields %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_discount_panel.html' import discount_panel %}
 {% block page_title %}{{ invoice.display_number }}{% endblock %}
 {% block content %}
 <div class="layout-split-wide">
@@ -30,6 +31,12 @@
           <div class="detail-label">Subtotal</div>
           <div class="detail-value">${{ "%.2f"|format(invoice.subtotal) }}</div>
         </div>
+        {% if invoice.discount_code %}
+        <div>
+          <div class="detail-label">Discount ({{ invoice.discount_code }})</div>
+          <div class="detail-value">&minus;${{ "%.2f"|format(invoice.discount_amount) }}</div>
+        </div>
+        {% endif %}
         {% if invoice.surcharge_percent %}
         <div>
           <div class="detail-label">Surcharge</div>
@@ -228,6 +235,8 @@
   </div>
 
   <div>
+    {{ discount_panel('invoice', invoice) }}
+
     <div class="panel">
       <h3 style="margin-top: 0;">Add Line Item</h3>
       <form method="post" action="{{ url_for('main.add_invoice_item', invoice_id=invoice.id) }}">

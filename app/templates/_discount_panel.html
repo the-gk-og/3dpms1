@@ -1,0 +1,26 @@
+{# Discount code on a quote/invoice (app/discounts.py). Usage:
+   {% from '_discount_panel.html' import discount_panel %}{{ discount_panel('quote', quote) }} #}
+{% macro discount_panel(kind, doc, mobile=False) %}
+<div class="{{ 'm-card' if mobile else 'panel' }} discount-panel">
+  <h3 style="margin-top: 0;"><i class="fa fa-tag" aria-hidden="true"></i> Discount code</h3>
+  {% if doc.discount_code %}
+  <p class="discount-applied">
+    <strong>{{ doc.discount_code }}</strong> &middot;
+    {{ ('$%.2f off'|format(doc.discount_value or 0)) if doc.discount_kind == 'fixed' else ('%g%% off'|format(doc.discount_value or 0)) }}
+    &middot; <span class="discount-amount">&minus;${{ '%.2f'|format(doc.discount_amount) }}</span>
+  </p>
+  <form method="post" action="{{ url_for('discounts.apply_to', kind=kind, doc_id=doc.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="remove">
+    <button type="submit" class="{{ 'm-btn m-btn-secondary' if mobile else 'btn-secondary' }}">Remove discount</button>
+  </form>
+  {% else %}
+  <form method="post" action="{{ url_for('discounts.apply_to', kind=kind, doc_id=doc.id) }}" class="discount-apply-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="code" maxlength="40" placeholder="e.g. SUMMER10" aria-label="Discount code" autocomplete="off" required>
+    <button type="submit" class="{{ 'm-btn m-btn-primary' if mobile else '' }}">Apply</button>
+  </form>
+  <p class="form-hint">Taken off after markup, before any surcharge. <a href="{{ url_for('discounts.index') }}">Manage codes</a></p>
+  {% endif %}
+</div>
+{% endmacro %}

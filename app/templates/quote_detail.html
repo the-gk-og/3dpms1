@@ -3,6 +3,7 @@
 {% from '_item_form_fields.html' import item_type_fields %}
 {% from '_payment_fields.html' import payment_surcharge_fields %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_discount_panel.html' import discount_panel %}
 {% block page_title %}{{ quote.display_number }}{% endblock %}
 {% block content %}
 <div class="layout-split-wide">
@@ -31,6 +32,12 @@
           <div class="detail-label">Subtotal</div>
           <div class="detail-value">${{ "%.2f"|format(quote.subtotal) }}</div>
         </div>
+        {% if quote.discount_code %}
+        <div>
+          <div class="detail-label">Discount ({{ quote.discount_code }})</div>
+          <div class="detail-value">&minus;${{ "%.2f"|format(quote.discount_amount) }}</div>
+        </div>
+        {% endif %}
         {% if quote.surcharge_percent %}
         <div>
           <div class="detail-label">Surcharge</div>
@@ -205,6 +212,8 @@
   </div>
 
   <div>
+    {{ discount_panel('quote', quote) }}
+
     <div class="panel">
       <h3 style="margin-top: 0;">Add Line Item</h3>
       <form method="post" action="{{ url_for('main.add_quote_item', quote_id=quote.id) }}">

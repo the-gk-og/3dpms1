@@ -2016,3 +2016,13 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .qa-deposit > p:first-of-type { margin: 0 0 0.75rem; }
 /* ==== Invoice reminders: portal balance due ==== */
 .portal-amount .portal-row-sub { display: block; }
+/* ==== Discount codes (order form Review step, public quote page) ==== */
+.order-discount { margin: 0 0 1rem; }
+.order-discount-row { display: flex; gap: 0.5rem; align-items: stretch; }
+.order-discount-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.order-discount-row .pub-btn { white-space: nowrap; }
+.order-discount-msg { margin: 0.35rem 0 0; font-size: 0.875rem; color: var(--text-muted); min-height: 1.2em; }
+.order-discount-msg.is-ok { color: #16a34a; }
+.order-discount-msg.is-error { color: #dc2626; }
+.pub-estimate-discount .num { color: #16a34a; }
+.qa-discount dd { color: #16a34a; }

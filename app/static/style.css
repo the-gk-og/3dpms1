@@ -1684,3 +1684,16 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 .reminder-list { display: flex; flex-direction: column; }
 .reminder-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
 .invoice-reminder-settings textarea { width: 100%; }
+/* ==== Discount codes (app/discounts.py) ==== */
+.discount-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.03em; }
+.discount-row-off td { opacity: 0.55; }
+.discount-status-active { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
+.discount-status-scheduled { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
+.discount-status-expired, .discount-status-used-up, .discount-status-disabled { background: rgba(148, 163, 184, 0.15); color: var(--text-muted); }
+.discount-new summary { cursor: pointer; }
+.discount-apply-form { display: flex; gap: 0.5rem; align-items: center; }
+.discount-apply-form input[type="text"] { flex: 1; min-width: 0; text-transform: uppercase; margin: 0; }
+.discount-apply-form button { margin: 0; }
+.discount-applied { margin: 0 0 0.75rem; }
+.discount-amount { color: #22c55e; font-weight: 600; }
+.table-scroll { overflow-x: auto; }
