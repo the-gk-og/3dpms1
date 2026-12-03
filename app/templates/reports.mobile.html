@@ -128,6 +128,7 @@
 {% endif %}
 
 <a href="{{ url_for('reports.export_csv', period=period) }}" class="m-btn m-btn-secondary" style="margin-top: 1rem;">Export CSV</a>
+<a href="{{ url_for('accounting.index') }}" class="m-btn m-btn-secondary" style="margin-top: 0.5rem;">Accounting &amp; GST</a>
 
 <p class="m-rpt-footnote">
   Material cost = filament grams × cost per kg (actual grams once a job's filament is deducted, otherwise

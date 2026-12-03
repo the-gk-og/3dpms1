@@ -726,3 +726,8 @@ input[type="color"] { padding: 0.2rem; height: 46px; width: 100%; }
 .printer-live-refresh .link-btn { font-size: 0.8rem; }
 .printer-bambu-fields { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.75rem; margin: 0.5rem 0 0.75rem; display: grid; gap: 0.5rem; min-width: 0; }
 .printer-bambu-fields legend { font-size: 0.8rem; font-weight: 600; padding: 0 0.3rem; }
+/* ===== Admin tools: accounting export, 2FA recovery codes ===== */
+.acct-m-quarter { border-top: 1px solid var(--border); padding: 0.6rem 0; font-size: 0.85rem; }
+.acct-m-quarter:first-of-type { border-top: none; }
+.recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 1rem 0; }
+.recovery-codes code { font-size: 1rem; }

@@ -170,6 +170,11 @@ def run_migrations(db):
             'featured': 'BOOLEAN DEFAULT 0',
         },
     }
+    # Accounting export / GST summary and automatic backups (admin tools).
+    column_migrations['business_settings'].update({
+        'gst_registered': 'BOOLEAN DEFAULT 0',
+        'backup_keep_count': 'INTEGER DEFAULT 14',
+    })
     # Deposits & part payments (the payment table itself comes from db.create_all()).
     column_migrations['invoice']['deposit_percent'] = 'FLOAT DEFAULT 0'
     # Automatic invoice reminders (the invoice_reminder table comes from db.create_all()).

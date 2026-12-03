@@ -130,6 +130,7 @@ def create_app(test_config=None):
     from app.discounts import discounts_bp
     from app.shipping import shipping_bp
     from app.messages import messages_bp
+    from app.accounting import accounting_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -149,6 +150,7 @@ def create_app(test_config=None):
     app.register_blueprint(discounts_bp)
     app.register_blueprint(shipping_bp)
     app.register_blueprint(messages_bp)
+    app.register_blueprint(accounting_bp)
 
     with app.app_context():
         db.create_all()
@@ -489,3 +491,20 @@ def _register_cli(app):
                 )
             except Exception:
                 pass  # best-effort — the reminders themselves already went out
+    @app.cli.command('backup')
+    @click.option('--keep', type=int, default=None,
+                  help='How many backups to keep (defaults to the number set under Settings > Data Export, 14 if unset).')
+    def backup_command(keep):
+        """Write a timestamped zip of the SQLite database and uploaded files into the
+        backups folder (BACKUP_DIR, default instance/backups), then delete all but the
+        newest N. Intended to run nightly via an external cron job, e.g.
+        `docker compose exec -T web flask backup` — this app has no built-in scheduler.
+        """
+        from app.backup import create_backup, backups_dir, BackupError
+
+        try:
+            name = create_backup(app, keep=keep)
+        except BackupError as e:
+            click.echo(f'Backup failed: {e}')
+            raise SystemExit(1)
+        click.echo(f'Backup written: {os.path.join(backups_dir(app), name)}')

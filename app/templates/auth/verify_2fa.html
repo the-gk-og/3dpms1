@@ -9,9 +9,12 @@
   <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Code
-      <input type="text" name="code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" required autofocus>
+      <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" required autofocus>
     </label>
     <button type="submit" style="width: 100%;">Verify</button>
   </form>
+  <p style="text-align: center; color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0;">
+    Lost your phone? Enter one of your recovery codes (like <code>abcde-fghjk</code>) instead.
+  </p>
 </div>
 {% endblock %}

@@ -25,6 +25,7 @@
   <div class="form-grid-2">
     <label>Business Name<input type="text" name="name" value="{{ business.name }}" required></label>
     <label>ABN<input type="text" name="abn" value="{{ business.abn or '' }}" placeholder="12 345 678 901"></label>
+    <label class="checkbox-item checkbox-plain" style="grid-column: 1 / -1;"><input type="checkbox" name="gst_registered"{% if business.gst_registered %} checked{% endif %}> Registered for GST <span style="font-weight: normal; color: var(--text-muted);">&mdash; prices include 10% GST; shows the quarterly GST summary under Accounting Export</span></label>
     <label>Contact Email<input type="email" name="contact_email" value="{{ business.contact_email or '' }}"></label>
     <label>Phone<input type="text" name="phone" value="{{ business.phone or '' }}"></label>
     <label>Website<input type="text" name="website" value="{{ business.website or '' }}"></label>
@@ -428,12 +429,20 @@
     Applies to your own account ({{ current_user.username }}). Each user sets this up individually.
   </p>
   {% if current_user.two_factor_enabled %}
-  <p><span class="badge badge-success">Enabled</span></p>
-  <form method="post" action="{{ url_for('settings.disable_2fa') }}" onsubmit="return confirm('Disable two-factor authentication on your account?')">
+  <p><span class="badge badge-success">Enabled</span>
+    <span class="rpt-note">{{ recovery_codes_left or 0 }} unused recovery code{{ '' if recovery_codes_left == 1 else 's' }} left</span></p>
+  <div class="twofa-actions">
+    <form method="post" action="{{ url_for('settings.regenerate_recovery_codes') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Confirm your password to disable<input type="password" name="password" required></label>
-    <button type="submit" class="btn-sm btn-danger">Disable 2FA</button>
-  </form>
+      <label>Authenticator code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+      <button type="submit" class="btn-sm">New recovery codes</button>
+    </form>
+    <form method="post" action="{{ url_for('settings.disable_2fa') }}" onsubmit="return confirm('Disable two-factor authentication on your account?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Current code (or a recovery code)<input type="text" name="code" autocomplete="one-time-code" maxlength="20" required></label>
+      <button type="submit" class="btn-sm btn-danger">Disable 2FA</button>
+    </form>
+  </div>
   {% else %}
   <p><span class="badge badge-muted">Not enabled</span></p>
   <a href="{{ url_for('settings.setup_2fa') }}" class="btn-sm">Set up 2FA</a>
@@ -507,6 +516,50 @@
 </div>
 {% elif active_tab == 'export' %}
 <div class="panel">
+  <h3 style="margin-top: 0;">Accounting Export</h3>
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
+    Invoices and payments for a date range as CSV (generic or Xero import layout){% if business.gst_registered %}, plus GST collected by BAS quarter{% endif %}.
+  </p>
+  <a href="{{ url_for('accounting.index') }}" class="btn-sm">Open Accounting Export</a>
+</div>
+
+<div class="panel" style="margin-top: 1.25rem;">
+  <h3 style="margin-top: 0;">Backups</h3>
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
+    A zip of the database and all uploaded files. Run nightly with <code>flask backup</code> from cron (see the README).
+    Restoring needs the same <code>SECRET_KEY</code>/<code>FIELD_ENCRYPTION_KEY</code>.
+  </p>
+  {% if backup_error %}<p class="rpt-note">Backups folder unavailable: {{ backup_error }}</p>{% endif %}
+  <p>Last backup: <strong>{% if backups %}{{ backups[0].created_at.strftime('%d %b %Y, %H:%M') }} UTC{% else %}never{% endif %}</strong></p>
+  <div class="backup-actions">
+    <form method="post" action="{{ url_for('settings.run_backup') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-sm">Back up now</button>
+    </form>
+    <form method="post" action="{{ url_for('settings.save_settings') }}" class="backup-keep-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="tab" value="export">
+      <input type="hidden" name="backup_form" value="1">
+      <label>Keep the last<input type="number" name="backup_keep_count" min="1" max="365" value="{{ business.backup_keep_count or 14 }}"> backups</label>
+      <button type="submit" class="btn-sm btn-secondary">Save</button>
+    </form>
+  </div>
+  {% if backups %}
+  <table class="data-table" style="margin-top: 0.75rem;">
+    <tbody>
+      {% for b in backups[:10] %}
+      <tr>
+        <td>{{ b.created_at.strftime('%d %b %Y, %H:%M') }} UTC</td>
+        <td class="num">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
+        <td style="text-align: right;"><a href="{{ url_for('settings.download_backup', name=b.name) }}" class="btn-sm">Download</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="panel" style="margin-top: 1.25rem;">
   <h3 style="margin-top: 0;">Reference Number Audit</h3>
   <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
     Find pipeline chains (request &rarr; quote &rarr; job &rarr; invoice) where the reference number doesn't match across stages &mdash; common after importing legacy data.

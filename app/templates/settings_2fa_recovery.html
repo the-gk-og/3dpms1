@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block page_title %}Recovery Codes{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h2>Your Recovery Codes</h2>
+</div>
+
+<div class="panel" style="max-width: 480px;">
+  <p>
+    Save these somewhere safe (a password manager, or printed). Each one signs you in once if you
+    lose your authenticator app. <strong>They won’t be shown again.</strong>
+  </p>
+  <ul class="recovery-codes">
+    {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+  </ul>
+  <p class="rpt-note">Generating new codes later (Settings → Users) cancels these ones.</p>
+  <a href="{{ url_for('settings.settings', tab='users') }}" class="btn-sm">I’ve saved them</a>
+</div>
+{% endblock %}
