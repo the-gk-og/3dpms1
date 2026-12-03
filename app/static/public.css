@@ -2046,3 +2046,7 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .pub-track-live { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.85rem; font-weight: 600; }
 .pub-track-live-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 0.4rem; }
 .pub-track-live-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+
+/* ==== Customer sign-in codes ==== */
+.portal-code-form { max-width: 320px; margin: 0 auto 0.5rem; text-align: left; }
+.portal-code-input { font-size: 1.5rem; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; }

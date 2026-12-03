@@ -224,6 +224,12 @@ def run_migrations(db):
         'bambu_auto_status': 'BOOLEAN DEFAULT 1',
     })
 
+    # Customer sign-in codes, sent alongside the link (app/portal.py).
+    column_migrations.setdefault('portal_login_token', {}).update({
+        'code_hash': 'VARCHAR(64)',
+        'code_attempts': 'INTEGER DEFAULT 0 NOT NULL',
+    })
+
     for table, columns in column_migrations.items():
         if table not in existing_tables:
             continue

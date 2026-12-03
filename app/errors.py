@@ -88,7 +88,20 @@ def render_error(code, error=None):
 def register_error_handlers(app):
     @app.errorhandler(CSRFError)
     def _csrf(error):
-        log.info('CSRF failure on %s: %s', request.path, error.description)
+        log.warning('CSRF failure on %s: %s', request.path, error.description)
+        # Customer sign-in: a stale or cookie-less form shouldn't strand someone on an
+        # error page. Send them back to a fresh copy of the page they were on — the
+        # sign-in link isn't used up by a failed POST, so it still works.
+        if request.method == 'POST' and request.path.startswith('/account/') and not _wants_json():
+            from flask import flash, redirect, url_for
+            flash('That page had been open a while, so it needed a refresh. Please try again. '
+                  'If this keeps happening, make sure cookies are allowed for this site or open '
+                  'the link in your usual browser.')
+            if request.path.startswith(('/account/verify/', '/account/sign-in/code')):
+                target = request.path  # fresh copy of the same page; nothing was used up
+            else:
+                target = url_for('portal.sign_in')
+            return redirect(target)
         return render_error(400, error)
 
     @app.errorhandler(HTTPException)

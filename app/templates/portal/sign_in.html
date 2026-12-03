@@ -8,7 +8,16 @@
 <div class="pub-panel portal-auth">
   <div class="pub-success"><i class="fa fa-envelope-o" aria-hidden="true"></i></div>
   <h1>Check your email</h1>
-  <p>If we have an account for that address, we've sent it a sign-in link. It works once and expires in 30 minutes.</p>
+  <p>If we have an account for that address, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work once and expire in 30 minutes.</p>
+  <form method="post" action="{{ url_for('portal.sign_in_code') }}" class="pub-form portal-code-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Sign-in code
+      <input type="text" name="code" class="portal-code-input" inputmode="numeric" autocomplete="one-time-code"
+             pattern="[0-9 \-]{6,9}" maxlength="9" placeholder="123456" required autofocus>
+    </label>
+    <label class="pub-checkbox"><input type="checkbox" name="remember"> Keep me signed in on this device for 30 days</label>
+    <button type="submit" class="pub-btn pub-btn-block">Sign in</button>
+  </form>
   <p class="portal-fine">Nothing arrived after a few minutes? Check your spam folder, make sure you used the email you order with, or <a href="{{ url_for('public.contact') }}">get in touch</a>.</p>
   <a href="{{ url_for('portal.sign_in') }}" class="pub-btn pub-btn-secondary">Use a different email</a>
 </div>

@@ -24,6 +24,7 @@ Security model (kept deliberately separate from staff auth):
   rendered (never internal_notes, markup, costs, or audit data).
 """
 import hashlib
+import hmac
 import logging
 import secrets
 import threading
@@ -57,9 +58,10 @@ REMEMBER_TTL = timedelta(days=30)
 # someone can't flood a customer's inbox. Over the cap we still show the same
 # "check your email" message.
 MAX_LINKS_PER_WINDOW = 3
+MAX_CODE_ATTEMPTS = 5  # wrong codes before a sign-in email's code stops working
 LINK_WINDOW = timedelta(minutes=15)
 REMEMBER_COOKIE = 'portal_remember'
-SESSION_KEYS = ('portal_client_id', 'portal_nonce')
+SESSION_KEYS = ('portal_client_id', 'portal_nonce', 'portal_pending_email')
 
 # Customer-facing progress ladder — same steps as the public /track page.
 PROGRESS_STEPS = [
@@ -78,6 +80,23 @@ def _hash(value):
 
 def _normalize_email(value):
     return (value or '').strip().lower()
+
+
+def _code_hash(client_id, code):
+    key = current_app.config['SECRET_KEY'].encode()
+    return hmac.new(key, f'portal-code:{client_id}:{code}'.encode(), hashlib.sha256).hexdigest()
+
+
+def _clean_code(value):
+    """'123 456' / '123-456' -> '123456'; anything that isn't 6 digits -> ''."""
+    digits = ''.join(ch for ch in (value or '') if ch.isdigit())
+    return digits if len(digits) == 6 else ''
+
+
+def _mask_email(email):
+    """'jamie.smith@gmail.com' -> 'j***@gmail.com', for logs only."""
+    local, _, domain = (email or '').partition('@')
+    return f'{local[:1]}***@{domain}' if domain else '(none)'
 
 
 def _now():
@@ -268,6 +287,7 @@ def _issue_sign_in_link(email, business):
     client = (Client.query.filter(func.lower(func.trim(Client.email)) == email)
               .order_by(Client.id).first())
     if not client:
+        log.warning('Portal sign-in: no client has the email %s, so no link was sent', _mask_email(email))
         return
 
     now = _now()
@@ -276,6 +296,7 @@ def _issue_sign_in_link(email, business):
         PortalLoginToken.created_at >= now - LINK_WINDOW,
     ).count()
     if recent >= MAX_LINKS_PER_WINDOW:
+        log.warning('Portal sign-in: too many links requested for client %s, not sending another', client.id)
         return
 
     # Opportunistic housekeeping so these tables don't grow forever.
@@ -283,23 +304,31 @@ def _issue_sign_in_link(email, business):
     PortalSession.query.filter(PortalSession.expires_at < now - timedelta(days=1)).delete(synchronize_session=False)
 
     raw = secrets.token_urlsafe(32)
+    code = f'{secrets.randbelow(1_000_000):06d}'
     db.session.add(PortalLoginToken(
         client_id=client.id, token_hash=_hash(raw), expires_at=now + TOKEN_TTL,
-        requested_ip=(request.remote_addr or '')[:64],
+        requested_ip=(request.remote_addr or '')[:64], code_hash=_code_hash(client.id, code),
     ))
     db.session.commit()
 
     context = {
         'client_name': client.name or '', 'business_name': business.name or '',
         'sign_in_link': url_for('portal.verify', token=raw, _external=True),
+        'sign_in_code': code,
         'expires_minutes': str(int(TOKEN_TTL.total_seconds() // 60)),
     }
     default_subject = f'Your sign-in link for {business.name or "your account"}'
     subject = render_email_template(business.portal_sign_in_email_subject, context) or default_subject
     custom_html = render_email_template(business.portal_sign_in_email_body_html, context, escape_html=True)
+    if custom_html and code not in custom_html:
+        # A custom template written before codes existed: still give them the code.
+        custom_html += (f'<p>Or enter this code on the sign-in page: '
+                        f'<strong style="font-size:20px;letter-spacing:3px;">{code}</strong></p>')
     html_body = custom_html or default_email_html('portal_sign_in', context, business)
     # html_to_text drops the button's href, so put the link in the plain-text part explicitly.
-    body_text = f'{html_to_text(html_body)}\n\nSign-in link: {context["sign_in_link"]}'
+    body_text = (f'{html_to_text(html_body)}\n\nSign-in link: {context["sign_in_link"]}'
+                 f'\nSign-in code: {code}')
+    log.info('Portal sign-in: link emailed to client %s (%s)', client.id, _mask_email(email))
     try:
         _deliver_email(business, client.email.strip(), ' '.join(subject.split()), body_text, html_body)
     except Exception:
@@ -318,6 +347,8 @@ def sign_in():
 
     if request.method == 'POST':
         if not _turnstile_ok(business):
+            log.warning('Portal sign-in: verification challenge failed for %s',
+                        _mask_email(_normalize_email(request.form.get('email'))))
             flash('Please complete the verification challenge and try again.')
             return render_template('portal/sign_in.html', business=business)
 
@@ -327,6 +358,9 @@ def sign_in():
             return render_template('portal/sign_in.html', business=business)
 
         _issue_sign_in_link(email, business)
+        # Remember which address the code is for, whether or not it matched a client,
+        # so the code box behaves the same either way.
+        session['portal_pending_email'] = email
         return render_template('portal/sign_in.html', business=business, sent=True)
 
     return render_template('portal/sign_in.html', business=business)
@@ -349,6 +383,8 @@ def verify(token):
 
     if request.method == 'GET':
         # Don't consume on GET: email security scanners prefetch links.
+        if not record:
+            log.info('Portal sign-in: link opened but it had expired or was already used')
         return render_template('portal/verify.html', business=business, valid=bool(record))
 
     if record:
@@ -364,11 +400,17 @@ def verify(token):
         client = None
 
     if not client or not _normalize_email(client.email):
+        log.warning('Portal sign-in: Sign in pressed on an expired or already-used link')
         flash('That sign-in link has expired or has already been used. Request a new one below.')
         return redirect(url_for('portal.sign_in'))
 
+    return _finish_sign_in(client, how='link')
+
+
+def _finish_sign_in(client, how):
     remember = request.form.get('remember') == 'on'
     nonce = _start_portal_session(client, remember)
+    log.info('Portal sign-in: client %s signed in with a %s', client.id, how)
     response = redirect(url_for('portal.overview'))
     if remember:
         response.set_cookie(
@@ -380,6 +422,56 @@ def verify(token):
     else:
         response.delete_cookie(REMEMBER_COOKIE, path='/account')
     return response
+
+
+@portal_bp.route('/sign-in/code', methods=['GET', 'POST'])
+@limiter.limit('10 per minute;40 per hour', methods=['POST'])
+def sign_in_code():
+    """The 6-digit code from the sign-in email — an alternative to the link, handy
+    when the email is opened on a different device. The address comes from the
+    session (set when the customer asked for the email), never from the form."""
+    business = get_business_settings()
+    if current_portal_client():
+        return redirect(url_for('portal.overview'))
+    email = session.get('portal_pending_email')
+    if not email:
+        flash('Enter your email first and we\'ll send you a sign-in code.')
+        return redirect(url_for('portal.sign_in'))
+    if request.method == 'GET':
+        return render_template('portal/sign_in.html', business=business, sent=True)
+
+    code = _clean_code(request.form.get('code'))
+    client = (Client.query.filter(func.lower(func.trim(Client.email)) == email)
+              .order_by(Client.id).first())
+    tokens = []
+    if client and code:
+        tokens = (PortalLoginToken.query.filter(
+            PortalLoginToken.client_id == client.id,
+            PortalLoginToken.used_at.is_(None),
+            PortalLoginToken.expires_at > _now(),
+            PortalLoginToken.code_hash.isnot(None),
+            PortalLoginToken.code_attempts < MAX_CODE_ATTEMPTS,
+        ).order_by(PortalLoginToken.created_at.desc()).limit(MAX_LINKS_PER_WINDOW).all())
+
+    expected = _code_hash(client.id, code) if (client and code) else ''
+    match = next((t for t in tokens if hmac.compare_digest(t.code_hash, expected)), None)
+    if match:
+        consumed = PortalLoginToken.query.filter(
+            PortalLoginToken.id == match.id, PortalLoginToken.used_at.is_(None),
+        ).update({'used_at': _now()}, synchronize_session=False)
+        db.session.commit()
+        if consumed == 1 and _normalize_email(client.email):
+            return _finish_sign_in(client, how='code')
+
+    # Wrong (or no longer valid) code: count it against every live code for this
+    # client, so guessing can't just move on to another email's code.
+    for t in tokens:
+        t.code_attempts = (t.code_attempts or 0) + 1
+    db.session.commit()
+    log.warning('Portal sign-in: wrong or expired code entered for %s', _mask_email(email))
+    flash('That code didn\'t work. Check you\'re using the code from the newest email, '
+          'or use the link in it instead.' if code else 'Enter the 6-digit code from the email.')
+    return render_template('portal/sign_in.html', business=business, sent=True)
 
 
 @portal_bp.route('/sign-out', methods=['POST'])

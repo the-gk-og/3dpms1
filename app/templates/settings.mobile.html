@@ -242,7 +242,7 @@
     {{ email_template_fields_mobile('order_confirmation', 'Order Confirmation (sent to the customer)', 'We’ve received your order {{document_number}}',
        '{{client_name}} · {{business_name}} · {{document_number}} · {{summary}} · {{estimate}} · {{track_link}}') }}
     {{ email_template_fields_mobile('portal_sign_in', 'Customer Account Sign-In Link', 'Your sign-in link for {{business_name}}',
-       '{{client_name}} · {{business_name}} · {{sign_in_link}} · {{expires_minutes}}') }}
+       '{{client_name}} · {{business_name}} · {{sign_in_link}} · {{sign_in_code}} · {{expires_minutes}}') }}
 
     <div class="m-section-title">Notifications To You</div>
     <input type="hidden" name="owner_notifications_form" value="1">

@@ -918,6 +918,11 @@ class PortalLoginToken(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     used_at = db.Column(db.DateTime)
     requested_ip = db.Column(db.String(64))
+    # The 6-digit code sent in the same email, as an HMAC keyed with SECRET_KEY (a bare
+    # hash of 6 digits would be trivial to reverse). Wrong guesses are counted so a
+    # code stops working after MAX_CODE_ATTEMPTS — see app/portal.py.
+    code_hash = db.Column(db.String(64))
+    code_attempts = db.Column(db.Integer, default=0, nullable=False)
 
 
 class PortalSession(db.Model):

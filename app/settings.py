@@ -544,6 +544,7 @@ EMAIL_PREVIEW_SAMPLES = {
         'context': {
             'client_name': 'Jamie Smith', 'business_name': '{business_name}',
             'sign_in_link': 'https://example.com/account/verify/sample-token',
+            'sign_in_code': '123456',
             'expires_minutes': '30',
         },
     },

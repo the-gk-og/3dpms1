@@ -62,8 +62,11 @@ def test_magic_link_sign_in_works_over_https_with_csrf(https_client):
 
 
 def test_post_without_referrer_is_rejected_over_https(https_client):
-    """Documents the original failure mode: no Referer at all → 400 from Flask-WTF."""
+    """Documents the original failure mode: no Referer at all fails Flask-WTF's HTTPS
+    check. The customer is sent back to a fresh copy of the link (not an error page),
+    and the link isn't used up."""
     link = _magic_link(https_client)
     page = https_client.get(BASE + link).get_data(as_text=True)
     r = https_client.post(BASE + link, data={'csrf_token': _csrf(page)})
-    assert r.status_code == 400
+    assert r.status_code == 302 and r.headers['Location'].endswith(link)
+    assert b'Sign in to your account' in https_client.get(BASE + link).data

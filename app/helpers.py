@@ -8,7 +8,7 @@ from email.message import EmailMessage
 import bleach
 import markdown as _markdown
 from flask import request, render_template as _flask_render_template
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from app.models import BusinessSettings, Quote, Invoice, Job, Request, AuditLog, FeedbackSurvey
 
@@ -769,8 +769,11 @@ def default_email_html(template_key, context, business):
             f'<p>Use the button below to sign in to your {c.get("business_name","")} account. '
             f'The link works once and expires in {c.get("expires_minutes","30")} minutes.</p>'
             f'{_email_button(context.get("sign_in_link"), "Sign in")}'
-            f'<p style="color:#6b7280;font-size:13px;margin-top:24px;">If you didn\u2019t ask to sign in, '
-            f'you can ignore this email \u2014 nobody can get into your account without this link.</p>'
+            + (f'<p style="margin:20px 0 6px;">Or enter this code on the sign-in page:</p>'
+               f'<p style="margin:0 0 8px;font-size:28px;font-weight:700;letter-spacing:6px;color:#111827;">'
+               f'{escape(context.get("sign_in_code") or "")}</p>' if context.get('sign_in_code') else '')
+            + f'<p style="color:#6b7280;font-size:13px;margin-top:24px;">If you didn\u2019t ask to sign in, '
+            f'you can ignore this email \u2014 nobody can get into your account without this link or code.</p>'
         )
         return _email_shell(business, f'Your sign-in link for {c.get("business_name","")}', body)
 
