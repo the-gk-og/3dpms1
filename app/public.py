@@ -8,7 +8,7 @@ from werkzeug.utils import secure_filename
 
 from app import db, limiter
 from app.models import Client, Filament, Invoice, Job, Quote, Request
-from app.testimonials import public_testimonials, rating_summary
+from app.testimonials import public_testimonials, public_review_count, rating_summary
 from app.payments import (
     payment_choice_needed, checkout_amount, record_stripe_checkout, notify_part_payment,
 )
@@ -77,8 +77,12 @@ def _save_uploaded_files(files, subdir_name):
 @public_bp.route('/')
 def home():
     business = get_business_settings()
-    return render_template('public/home.html', business=business,
-                           testimonials=public_testimonials(), rating=rating_summary())
+    from app.website import home_text, published_faq, FAQ_ON_HOME
+    home = home_text()
+    return render_template('public/home.html', business=business, home=home,
+                           testimonials=public_testimonials() if home['show_reviews'] else [],
+                           review_count=public_review_count(), rating=rating_summary(),
+                           home_faqs=published_faq(limit=FAQ_ON_HOME) if home['show_faq'] else [])
 
 
 @public_bp.route('/about')
@@ -86,7 +90,8 @@ def about():
     business = get_business_settings()
     materials = [m for m in offered_materials() if m.in_stock_colors]
     return render_template('public/about.html', business=business, materials=materials,
-                           testimonials=public_testimonials(limit=3), rating=rating_summary())
+                           testimonials=public_testimonials(limit=3), rating=rating_summary(),
+                           review_count=public_review_count())
 
 
 @public_bp.route('/terms')
