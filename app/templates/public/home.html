@@ -3,20 +3,17 @@
 {% block content %}
 <section class="pub-hero">
   <div>
-    <div class="pub-eyebrow"><span class="dot" aria-hidden="true"></span> Taking new orders</div>
-    <h1>Custom 3D printing, <em>done right.</em></h1>
-    <p class="lead">
-      Send us your model — or tell us what you need designed — and we'll quote it, print it,
-      and keep you posted every step of the way.
-    </p>
+    <div class="pub-eyebrow"><span class="dot" aria-hidden="true"></span> {{ home.hero_eyebrow }}</div>
+    <h1>{{ home.hero_headline }}{% if home.hero_highlight %} <em>{{ home.hero_highlight }}</em>{% endif %}</h1>
+    <p class="lead">{{ home.hero_intro }}</p>
     <div class="pub-hero-actions">
       <a href="{{ url_for('public.order_form') }}" class="pub-btn pub-btn-lg">Start an order <i class="fa fa-arrow-right" aria-hidden="true"></i></a>
       <a href="{{ url_for('public.track_order') }}" class="pub-btn pub-btn-secondary pub-btn-lg">Track an order</a>
     </div>
     <ul class="pub-trust">
-      <li><i class="fa fa-check" aria-hidden="true"></i> Quote before we print</li>
-      <li><i class="fa fa-check" aria-hidden="true"></i> Design help available</li>
-      <li><i class="fa fa-check" aria-hidden="true"></i> Notified when it's done</li>
+      <li><i class="fa fa-check" aria-hidden="true"></i> {{ home.trust_1 }}</li>
+      <li><i class="fa fa-check" aria-hidden="true"></i> {{ home.trust_2 }}</li>
+      <li><i class="fa fa-check" aria-hidden="true"></i> {{ home.trust_3 }}</li>
     </ul>
   </div>
 
@@ -38,18 +35,18 @@
   <div class="pub-grid">
     <div class="pub-card step">
       <div class="pub-card-icon"><i class="fa fa-cloud-upload" aria-hidden="true"></i></div>
-      <h3>Submit your order</h3>
-      <p>Upload your STL file, share a link, or tell us what you need designed. Pick your materials and add any special instructions.</p>
+      <h3>{{ home.step_1_title }}</h3>
+      <p>{{ home.step_1_text }}</p>
     </div>
     <div class="pub-card step">
       <div class="pub-card-icon"><i class="fa fa-file-text-o" aria-hidden="true"></i></div>
-      <h3>We quote it</h3>
-      <p>We review your order and send a clear quote covering materials, print time and any design work — no surprises.</p>
+      <h3>{{ home.step_2_title }}</h3>
+      <p>{{ home.step_2_text }}</p>
     </div>
     <div class="pub-card step">
       <div class="pub-card-icon"><i class="fa fa-cube" aria-hidden="true"></i></div>
-      <h3>We print &amp; let you know</h3>
-      <p>Once you're happy and the job is underway, opt in to get notified the moment it's finished.</p>
+      <h3>{{ home.step_3_title }}</h3>
+      <p>{{ home.step_3_text }}</p>
     </div>
   </div>
 </section>
@@ -72,6 +69,15 @@
 {% endif %}
 
 {% include 'public/_testimonials.html' %}
+
+{% if home_faqs %}
+{% from 'public/_faq_list.html' import faq_list %}
+<section class="pub-section">
+  <h2 class="pub-section-title">Common questions</h2>
+  {{ faq_list(home_faqs) }}
+  <p class="pub-reviews-more"><a href="{{ url_for('website.public_faq') }}" class="pub-btn pub-btn-secondary">All questions <i class="fa fa-arrow-right" aria-hidden="true"></i></a></p>
+</section>
+{% endif %}
 
 <div class="pub-cta">
   <div>

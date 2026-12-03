@@ -1628,3 +1628,31 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 .mat-delete-btn:hover { color: var(--danger); background: var(--danger-soft); }
 .mat-delete-btn { color: var(--danger) !important; }
 .mat-delete-btn:hover { border-color: var(--danger) !important; }
+
+/* ==== Website content ==== */
+/* Dashboard → Website page (home page wording, manual reviews, FAQ). */
+.website-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+.website-step { display: flex; flex-direction: column; }
+.website-add { margin-bottom: 1.25rem; }
+.website-add > summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+.website-add[open] > summary { margin-bottom: 1rem; }
+.website-add .checkbox-item { margin-bottom: 0.5rem; }
+.website-list-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.website-list-head form { margin: 0; }
+.website-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.website-item { margin: 0; }
+.website-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.website-item-meta { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.15rem; }
+.website-badges { display: flex; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; }
+.website-stars { color: #f59e0b; margin-left: 0.4rem; letter-spacing: 0.05em; }
+.website-item-text { margin: 0.6rem 0; white-space: pre-line; font-size: 0.9rem; color: var(--text-muted); }
+.website-item-text.md-story { white-space: normal; }
+.website-item-text.md-story p { margin: 0 0 0.5em; }
+.website-edit { margin: 0.5rem 0; }
+.website-edit > summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; }
+.website-edit[open] > summary { margin-bottom: 0.75rem; }
+.website-actions { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.5rem; }
+.website-actions form { margin: 0; }
+@media (max-width: 760px) {
+  .website-three { grid-template-columns: 1fr; }
+}

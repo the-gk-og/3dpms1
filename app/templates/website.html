@@ -1,0 +1,235 @@
+{% extends 'base.html' %}
+{% block page_title %}Website{% endblock %}
+{% macro review_fields(r=None, prefix='new') %}
+  <div class="form-grid-2">
+    <label>Name shown on the website
+      <input type="text" name="author_name" value="{{ r.author_name if r else '' }}" maxlength="120" required placeholder="e.g. Sam P.">
+    </label>
+    <label>Where it came from
+      <input type="text" name="source" value="{{ (r.source or '') if r else '' }}" maxlength="60" list="review-sources" placeholder="Google, Facebook, In person…">
+    </label>
+    <label>Rating
+      <select name="rating">
+        <option value="">No rating</option>
+        {% for n in [5, 4, 3, 2, 1] %}<option value="{{ n }}"{% if r and r.rating == n %} selected{% endif %}>{{ n }} star{{ 's' if n != 1 }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Date of the review
+      <input type="date" name="review_date" value="{{ r.review_date.isoformat() if r and r.review_date else ('' if r else today) }}">
+    </label>
+    <label style="grid-column: 1 / -1;">Review
+      <textarea name="text" rows="4" maxlength="5000" required>{{ r.text if r else '' }}</textarea>
+    </label>
+  </div>
+  <p class="form-hint">The name is shown exactly as typed. Only add reviews the customer actually gave, and only use a full name if they're happy for it to be public — initials or "First L." are safest.</p>
+{% endmacro %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2><i class="fa fa-globe" aria-hidden="true" style="color: var(--accent);"></i> Website</h2>
+    <p style="color: var(--text-muted); margin: 0.35rem 0 0; font-size: 0.9rem;">
+      What customers see on your <a href="{{ url_for('public.home') }}" target="_blank" rel="noopener">public site</a>.
+    </p>
+  </div>
+</div>
+
+<div class="tabs">
+  <a href="{{ url_for('website.index', tab='home') }}" class="tab-link{% if active_tab == 'home' %} active{% endif %}">Home page</a>
+  <a href="{{ url_for('website.index', tab='reviews') }}" class="tab-link{% if active_tab == 'reviews' %} active{% endif %}">Reviews <span class="badge badge-muted">{{ reviews|length }}</span></a>
+  <a href="{{ url_for('website.index', tab='faq') }}" class="tab-link{% if active_tab == 'faq' %} active{% endif %}">FAQ <span class="badge badge-muted">{{ faqs|length }}</span></a>
+</div>
+
+{% if active_tab == 'home' %}
+<form method="post" action="{{ url_for('website.save_home') }}" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p class="form-hint" style="margin-bottom: 1rem;">Leave any box blank to keep the built-in wording (shown faintly in the box). <a href="{{ url_for('public.home') }}" target="_blank" rel="noopener">View the home page <i class="fa fa-external-link" aria-hidden="true"></i></a></p>
+
+  <h3 style="margin-top: 0;">Top of the page</h3>
+  <div class="form-grid-2">
+    <label>Small label above the headline<input type="text" name="hero_eyebrow" maxlength="120" value="{{ home.hero_eyebrow or '' }}" placeholder="{{ defaults.hero_eyebrow }}"></label>
+    <span></span>
+    <label>Headline<input type="text" name="hero_headline" maxlength="200" value="{{ home.hero_headline or '' }}" placeholder="{{ defaults.hero_headline }}"></label>
+    <label>Highlighted ending (optional)<input type="text" name="hero_highlight" maxlength="120" value="{{ home.hero_highlight or '' }}" placeholder="{{ defaults.hero_highlight }}"></label>
+    <label style="grid-column: 1 / -1;">Intro paragraph<textarea name="hero_intro" rows="3" maxlength="1000" placeholder="{{ defaults.hero_intro }}">{{ home.hero_intro or '' }}</textarea></label>
+  </div>
+  <p class="form-hint">The highlighted ending is shown in your accent colour after the headline. If you write your own headline, leave it blank for no highlight.</p>
+
+  <div class="form-section">
+    <h3>Ticks under the buttons</h3>
+    <div class="website-three">
+      {% for n in [1, 2, 3] %}
+      <label>Tick {{ n }}<input type="text" name="trust_{{ n }}" maxlength="120" value="{{ home['trust_%d'|format(n)] or '' }}" placeholder="{{ defaults['trust_%d'|format(n)] }}"></label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="form-section">
+    <h3>How it works</h3>
+    <div class="website-three">
+      {% for n in [1, 2, 3] %}
+      <div class="website-step">
+        <label>Step {{ n }} title<input type="text" name="step_{{ n }}_title" maxlength="120" value="{{ home['step_%d_title'|format(n)] or '' }}" placeholder="{{ defaults['step_%d_title'|format(n)] }}"></label>
+        <label>Step {{ n }} text<textarea name="step_{{ n }}_text" rows="4" maxlength="600" placeholder="{{ defaults['step_%d_text'|format(n)] }}">{{ home['step_%d_text'|format(n)] or '' }}</textarea></label>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="form-section">
+    <h3>Sections</h3>
+    <label class="checkbox-item checkbox-plain"><input type="checkbox" name="show_reviews"{% if home.show_reviews %} checked{% endif %}> Show customer reviews on the home page</label>
+    <label class="checkbox-item checkbox-plain"><input type="checkbox" name="show_faq"{% if home.show_faq %} checked{% endif %}> Show up to 4 common questions from the FAQ</label>
+    <p class="form-hint">Each section only appears once there's something published in it.</p>
+  </div>
+  <button type="submit">Save home page</button>
+</form>
+
+{% elif active_tab == 'reviews' %}
+<datalist id="review-sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
+
+<div class="panel" style="margin-bottom: 1.25rem;">
+  <p style="margin: 0; font-size: 0.9rem; color: var(--text-muted);">
+    <i class="fa fa-info-circle" aria-hidden="true"></i>
+    Reviews from feedback surveys appear automatically when the customer agreed to be quoted and you feature them on the
+    <a href="{{ url_for('feedback.dashboard') }}">Feedback</a> page ({{ survey_count }} featured now). They're always shown as "First L.".
+  </p>
+</div>
+
+<details class="panel website-add"{% if not reviews %} open{% endif %}>
+  <summary><i class="fa fa-plus" aria-hidden="true"></i> Add a review</summary>
+  <form method="post" action="{{ url_for('website.review_new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ review_fields() }}
+    <label class="checkbox-item checkbox-plain"><input type="checkbox" name="published" checked> Publish on the website</label>
+    <label class="checkbox-item checkbox-plain"><input type="checkbox" name="featured"> Feature on the home page</label>
+    <button type="submit">Add review</button>
+  </form>
+</details>
+
+{% if reviews %}
+<div class="website-list-head">
+  <p class="form-hint">{% if manually_ordered %}Shown in the order below, before survey reviews.{% else %}Shown newest first. Use the arrows to set your own order.{% endif %}</p>
+  {% if manually_ordered %}
+  <form method="post" action="{{ url_for('website.review_reset_order') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn-ghost btn-sm"><i class="fa fa-undo" aria-hidden="true"></i> Newest first</button>
+  </form>
+  {% endif %}
+</div>
+<div class="website-list">
+  {% for r in reviews %}
+  <div class="panel website-item" id="review-{{ r.id }}">
+    <div class="website-item-head">
+      <div>
+        <strong>{{ r.author_name }}</strong>
+        {% if r.rating %}<span class="website-stars" aria-label="{{ r.rating }} out of 5 stars">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</span>{% endif %}
+        <div class="website-item-meta">{% if r.source %}via {{ r.source }}{% endif %}{% if r.source and r.review_date %} · {% endif %}{% if r.review_date %}{{ r.review_date.day }} {{ r.review_date.strftime('%b %Y') }}{% endif %}</div>
+      </div>
+      <div class="website-badges">
+        {% if r.published %}<span class="badge badge-success">Published</span>{% else %}<span class="badge badge-muted">Hidden</span>{% endif %}
+        {% if r.featured %}<span class="badge badge-accent"><i class="fa fa-star" aria-hidden="true"></i> Home page</span>{% endif %}
+      </div>
+    </div>
+    <p class="website-item-text">{{ r.text }}</p>
+
+    <details class="website-edit">
+      <summary>Edit</summary>
+      <form method="post" action="{{ url_for('website.review_edit', review_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {{ review_fields(r) }}
+        <button type="submit" class="btn-secondary btn-sm">Save review</button>
+      </form>
+    </details>
+
+    <div class="website-actions">
+      <form method="post" action="{{ url_for('website.review_publish', review_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if r.published %}
+        <button type="submit" class="btn-secondary btn-sm"><i class="fa fa-eye-slash" aria-hidden="true"></i> Unpublish</button>
+        {% else %}
+        <button type="submit" class="btn-sm btn-success"><i class="fa fa-globe" aria-hidden="true"></i> Publish</button>
+        {% endif %}
+      </form>
+      <form method="post" action="{{ url_for('website.review_feature', review_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-secondary btn-sm" aria-pressed="{{ 'true' if r.featured else 'false' }}" title="Show first on the home page">
+          <i class="fa {{ 'fa-star' if r.featured else 'fa-star-o' }}" aria-hidden="true"></i> {{ 'Unfeature' if r.featured else 'Feature' }}
+        </button>
+      </form>
+      <form method="post" action="{{ url_for('website.review_move', review_id=r.id, direction='up') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-ghost btn-sm" aria-label="Move earlier" title="Move earlier"{% if loop.first %} disabled{% endif %}><i class="fa fa-arrow-up" aria-hidden="true"></i></button>
+      </form>
+      <form method="post" action="{{ url_for('website.review_move', review_id=r.id, direction='down') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-ghost btn-sm" aria-label="Move later" title="Move later"{% if loop.last %} disabled{% endif %}><i class="fa fa-arrow-down" aria-hidden="true"></i></button>
+      </form>
+      <form method="post" action="{{ url_for('website.review_delete', review_id=r.id) }}" onsubmit="return confirm('Delete this review permanently?')" style="margin-left: auto;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-danger btn-sm" aria-label="Delete review" title="Delete"><i class="fa fa-trash-o" aria-hidden="true"></i></button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% elif active_tab == 'faq' %}
+<details class="panel website-add"{% if not faqs %} open{% endif %}>
+  <summary><i class="fa fa-plus" aria-hidden="true"></i> Add a question</summary>
+  <form method="post" action="{{ url_for('website.faq_new') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Question<input type="text" name="question" maxlength="300" required placeholder="e.g. What file types can I send?"></label>
+    <label>Answer<textarea class="md-editor" name="answer" rows="5" maxlength="10000" required data-placeholder="Markdown supported."></textarea></label>
+    <label class="checkbox-item checkbox-plain"><input type="checkbox" name="published" checked> Publish on the website</label>
+    <button type="submit">Add question</button>
+  </form>
+</details>
+
+{% if faqs %}
+<p class="form-hint" style="margin: 0 0 0.75rem;">Shown on the <a href="{{ url_for('website.public_faq') }}" target="_blank" rel="noopener">FAQ page</a> in this order; the first 4 published can also appear on the home page.</p>
+<div class="website-list">
+  {% for f in faqs %}
+  <div class="panel website-item" id="faq-{{ f.id }}">
+    <div class="website-item-head">
+      <strong>{{ f.question }}</strong>
+      <div class="website-badges">{% if f.published %}<span class="badge badge-success">Published</span>{% else %}<span class="badge badge-muted">Hidden</span>{% endif %}</div>
+    </div>
+    <div class="website-item-text md-story">{{ f.answer|markdown }}</div>
+    <details class="website-edit">
+      <summary>Edit</summary>
+      <form method="post" action="{{ url_for('website.faq_edit', item_id=f.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Question<input type="text" name="question" maxlength="300" required value="{{ f.question }}"></label>
+        <label>Answer<textarea class="md-editor" name="answer" rows="5" maxlength="10000" required>{{ f.answer }}</textarea></label>
+        <button type="submit" class="btn-secondary btn-sm">Save question</button>
+      </form>
+    </details>
+    <div class="website-actions">
+      <form method="post" action="{{ url_for('website.faq_publish', item_id=f.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if f.published %}
+        <button type="submit" class="btn-secondary btn-sm"><i class="fa fa-eye-slash" aria-hidden="true"></i> Unpublish</button>
+        {% else %}
+        <button type="submit" class="btn-sm btn-success"><i class="fa fa-globe" aria-hidden="true"></i> Publish</button>
+        {% endif %}
+      </form>
+      <form method="post" action="{{ url_for('website.faq_move', item_id=f.id, direction='up') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-ghost btn-sm" aria-label="Move earlier" title="Move earlier"{% if loop.first %} disabled{% endif %}><i class="fa fa-arrow-up" aria-hidden="true"></i></button>
+      </form>
+      <form method="post" action="{{ url_for('website.faq_move', item_id=f.id, direction='down') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-ghost btn-sm" aria-label="Move later" title="Move later"{% if loop.last %} disabled{% endif %}><i class="fa fa-arrow-down" aria-hidden="true"></i></button>
+      </form>
+      <form method="post" action="{{ url_for('website.faq_delete', item_id=f.id) }}" onsubmit="return confirm('Delete this question permanently?')" style="margin-left: auto;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-danger btn-sm" aria-label="Delete question" title="Delete"><i class="fa fa-trash-o" aria-hidden="true"></i></button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

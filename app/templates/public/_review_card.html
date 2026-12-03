@@ -1,0 +1,24 @@
+{# One review card. `r` is a testimonials.PublicReview. Survey reviews already carry
+   the shortened "First L." name; manual ones show the name exactly as staff typed it. #}
+{% macro review_card(r, truncate_at=None) %}
+<figure class="pub-testimonial">
+  {% if r.rating %}
+  <div class="pub-stars" aria-label="{{ r.rating }} out of 5 stars">{% for i in range(5) %}<i class="fa {{ 'fa-star' if i < r.rating else 'fa-star-o' }}" aria-hidden="true"></i>{% endfor %}</div>
+  {% endif %}
+  <blockquote>{{ r.text|truncate(truncate_at) if truncate_at else r.text }}</blockquote>
+  <figcaption>
+    <span class="avatar" aria-hidden="true">{{ r.name[:1] }}</span>
+    <span>
+      <strong>{{ r.name }}</strong>
+      <small>{% if r.verified %}Verified customer{% elif r.source %}via {{ r.source }}{% else %}Customer review{% endif %}{% if r.date %} · <time datetime="{{ r.date.isoformat() }}">{{ r.date_label }}</time>{% endif %}</small>
+    </span>
+  </figcaption>
+</figure>
+{% endmacro %}
+
+{% macro rating_line(rating) %}
+<p class="pub-section-subtitle pub-rating">
+  <span class="pub-stars" aria-hidden="true">{% for i in range(5) %}<i class="fa {{ 'fa-star' if rating[0] >= i + 0.75 else ('fa-star-half-o' if rating[0] >= i + 0.25 else 'fa-star-o') }}"></i>{% endfor %}</span>
+  <strong>{{ '%.1f'|format(rating[0]) }}</strong> average from {{ rating[1] }} customer review{{ 's' if rating[1] != 1 }}
+</p>
+{% endmacro %}

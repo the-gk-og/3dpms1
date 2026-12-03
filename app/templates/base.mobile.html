@@ -41,7 +41,7 @@
       <a href="{{ url_for('main.jobs') }}" class="m-tab{% if ep.startswith('main.job') %} active{% endif %}">
         <span class="m-tab-icon">🎯</span><span>Jobs</span>
       </a>
-      <a href="#" class="m-tab{% if ep.startswith('main.client') or ep.startswith('main.request') or ep.startswith('filament.') or ep.startswith('settings.') or ep.startswith('feedback.') or ep.startswith('reports.') %} active{% endif %}" onclick="document.getElementById('moreSheet').classList.add('open'); return false;">
+      <a href="#" class="m-tab{% if ep.startswith('main.client') or ep.startswith('main.request') or ep.startswith('filament.') or ep.startswith('settings.') or ep.startswith('feedback.') or ep.startswith('reports.') or ep.startswith('website.') %} active{% endif %}" onclick="document.getElementById('moreSheet').classList.add('open'); return false;">
         <span class="m-tab-icon">⋯</span><span>More</span>
       </a>
     </nav>
@@ -56,6 +56,7 @@
         <a href="{{ url_for('filament.index') }}" class="m-more-item"><span>🎨</span> Filament</a>
         <a href="{{ url_for('main.clients') }}" class="m-more-item"><span>👥</span> Clients</a>
         <a href="{{ url_for('gallery.index') }}" class="m-more-item"><span>🖼️</span> Gallery</a>
+        <a href="{{ url_for('website.index') }}" class="m-more-item"><span>🌐</span> Website</a>
         <a href="{{ url_for('settings.settings') }}" class="m-more-item"><span>⚙️</span> Settings</a>
         <hr class="m-divider" style="margin: 0.5rem 1.25rem; width: calc(100% - 2.5rem);">
         <a href="{{ url_for('auth.logout') }}" class="m-more-item" style="color: #f87171;"><span>🚪</span> Logout</a>

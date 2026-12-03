@@ -819,3 +819,53 @@ class PortalSession(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     revoked_at = db.Column(db.DateTime)
     remember = db.Column(db.Boolean, default=False)
+
+
+# --- Website content (manual reviews, FAQ, home page wording) ----------------------
+# See app/website.py. All three are new tables, so db.create_all() adds them.
+
+class Review(db.Model):
+    """A review typed in by staff (e.g. copied from Google, Facebook or said in
+    person). Shown publicly alongside survey testimonials once published. Unlike
+    survey responses the author name is shown exactly as entered."""
+    id = db.Column(db.Integer, primary_key=True)
+    author_name = db.Column(db.String(120), nullable=False)
+    rating = db.Column(db.Integer)  # 1-5, optional
+    text = db.Column(db.Text, nullable=False)
+    source = db.Column(db.String(60))  # Google, Facebook, Etsy, In person, ... (free text)
+    review_date = db.Column(db.Date)
+    published = db.Column(db.Boolean, default=False, nullable=False)
+    featured = db.Column(db.Boolean, default=False, nullable=False)  # on the home page
+    sort_order = db.Column(db.Integer)  # None = automatic (newest first)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FaqItem(db.Model):
+    """A question and Markdown answer for the public /faq page."""
+    id = db.Column(db.Integer, primary_key=True)
+    question = db.Column(db.String(300), nullable=False)
+    answer = db.Column(db.Text, nullable=False)
+    sort_order = db.Column(db.Integer, default=0, nullable=False)
+    published = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class HomePageContent(db.Model):
+    """Single row of editable home-page wording. Blank fields fall back to the
+    built-in text in app/website.py (HOME_DEFAULTS)."""
+    id = db.Column(db.Integer, primary_key=True)
+    hero_eyebrow = db.Column(db.String(120))
+    hero_headline = db.Column(db.String(200))
+    hero_highlight = db.Column(db.String(120))
+    hero_intro = db.Column(db.Text)
+    trust_1 = db.Column(db.String(120))
+    trust_2 = db.Column(db.String(120))
+    trust_3 = db.Column(db.String(120))
+    step_1_title = db.Column(db.String(120))
+    step_1_text = db.Column(db.Text)
+    step_2_title = db.Column(db.String(120))
+    step_2_text = db.Column(db.Text)
+    step_3_title = db.Column(db.String(120))
+    step_3_text = db.Column(db.Text)
+    show_reviews = db.Column(db.Boolean, default=True, nullable=False)
+    show_faq = db.Column(db.Boolean, default=True, nullable=False)

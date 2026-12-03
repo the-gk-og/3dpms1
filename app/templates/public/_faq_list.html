@@ -1,0 +1,11 @@
+{# FAQ accordion. Expects `items` (list of FaqItem). Answers are Markdown. #}
+{% macro faq_list(items) %}
+<div class="pub-faq">
+  {% for f in items %}
+  <details class="pub-faq-item" id="faq-{{ f.id }}">
+    <summary><span>{{ f.question }}</span><i class="fa fa-chevron-down" aria-hidden="true"></i></summary>
+    <div class="pub-faq-answer md-story">{{ f.answer|markdown }}</div>
+  </details>
+  {% endfor %}
+</div>
+{% endmacro %}

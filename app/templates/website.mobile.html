@@ -1,0 +1,170 @@
+{% extends 'base.mobile.html' %}
+{% block page_title %}Website{% endblock %}
+{% macro review_fields(r=None) %}
+  <div class="m-field"><label>Name shown on the website</label><input type="text" name="author_name" value="{{ r.author_name if r else '' }}" maxlength="120" required placeholder="e.g. Sam P."></div>
+  <div class="m-field"><label>Where it came from</label><input type="text" name="source" value="{{ (r.source or '') if r else '' }}" maxlength="60" list="review-sources" placeholder="Google, Facebook, In person…"></div>
+  <div class="m-field-row">
+    <div class="m-field"><label>Rating</label>
+      <select name="rating">
+        <option value="">None</option>
+        {% for n in [5, 4, 3, 2, 1] %}<option value="{{ n }}"{% if r and r.rating == n %} selected{% endif %}>{{ n }} ★</option>{% endfor %}
+      </select>
+    </div>
+    <div class="m-field"><label>Date</label><input type="date" name="review_date" value="{{ r.review_date.isoformat() if r and r.review_date else ('' if r else today) }}"></div>
+  </div>
+  <div class="m-field"><label>Review</label><textarea name="text" rows="4" maxlength="5000" required>{{ r.text if r else '' }}</textarea></div>
+  <p class="m-card-sub" style="margin: -0.5rem 0 1rem;">The name is shown exactly as typed. Only add reviews the customer actually gave; initials or "First L." are safest.</p>
+{% endmacro %}
+{% block content %}
+<div class="m-subtabs">
+  <a href="{{ url_for('website.index', tab='home') }}" class="m-subtab{% if active_tab == 'home' %} active{% endif %}">Home page</a>
+  <a href="{{ url_for('website.index', tab='reviews') }}" class="m-subtab{% if active_tab == 'reviews' %} active{% endif %}">Reviews ({{ reviews|length }})</a>
+  <a href="{{ url_for('website.index', tab='faq') }}" class="m-subtab{% if active_tab == 'faq' %} active{% endif %}">FAQ ({{ faqs|length }})</a>
+</div>
+
+{% if active_tab == 'home' %}
+<div class="m-card">
+  <form method="post" action="{{ url_for('website.save_home') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="m-card-sub" style="margin: 0 0 1rem;">Leave a box blank to keep the built-in wording (shown faintly).</p>
+    <div class="m-section-title">Top of the page</div>
+    <div class="m-field"><label>Small label</label><input type="text" name="hero_eyebrow" maxlength="120" value="{{ home.hero_eyebrow or '' }}" placeholder="{{ defaults.hero_eyebrow }}"></div>
+    <div class="m-field"><label>Headline</label><input type="text" name="hero_headline" maxlength="200" value="{{ home.hero_headline or '' }}" placeholder="{{ defaults.hero_headline }}"></div>
+    <div class="m-field"><label>Highlighted ending (optional)</label><input type="text" name="hero_highlight" maxlength="120" value="{{ home.hero_highlight or '' }}" placeholder="{{ defaults.hero_highlight }}"></div>
+    <div class="m-field"><label>Intro paragraph</label><textarea name="hero_intro" rows="4" maxlength="1000" placeholder="{{ defaults.hero_intro }}">{{ home.hero_intro or '' }}</textarea></div>
+    <div class="m-section-title">Ticks under the buttons</div>
+    {% for n in [1, 2, 3] %}
+    <div class="m-field"><label>Tick {{ n }}</label><input type="text" name="trust_{{ n }}" maxlength="120" value="{{ home['trust_%d'|format(n)] or '' }}" placeholder="{{ defaults['trust_%d'|format(n)] }}"></div>
+    {% endfor %}
+    <div class="m-section-title">How it works</div>
+    {% for n in [1, 2, 3] %}
+    <div class="m-field"><label>Step {{ n }} title</label><input type="text" name="step_{{ n }}_title" maxlength="120" value="{{ home['step_%d_title'|format(n)] or '' }}" placeholder="{{ defaults['step_%d_title'|format(n)] }}"></div>
+    <div class="m-field"><label>Step {{ n }} text</label><textarea name="step_{{ n }}_text" rows="3" maxlength="600" placeholder="{{ defaults['step_%d_text'|format(n)] }}">{{ home['step_%d_text'|format(n)] or '' }}</textarea></div>
+    {% endfor %}
+    <div class="m-section-title">Sections</div>
+    <div class="m-checkbox-field"><input type="checkbox" name="show_reviews" id="show_reviews"{% if home.show_reviews %} checked{% endif %}><label for="show_reviews">Show customer reviews</label></div>
+    <div class="m-checkbox-field"><input type="checkbox" name="show_faq" id="show_faq"{% if home.show_faq %} checked{% endif %}><label for="show_faq">Show up to 4 FAQ questions</label></div>
+    <button type="submit" class="m-btn m-btn-primary">Save home page</button>
+  </form>
+</div>
+
+{% elif active_tab == 'reviews' %}
+<datalist id="review-sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
+<p class="m-card-sub" style="margin: 0 0 0.75rem;">Survey reviews appear automatically when featured on the <a href="{{ url_for('feedback.dashboard') }}" style="color: var(--accent);">Feedback</a> page ({{ survey_count }} now), shown as "First L.".</p>
+
+<details class="m-card"{% if not reviews %} open{% endif %}>
+  <summary class="m-card-title" style="color: var(--accent);">＋ Add a review</summary>
+  <form method="post" action="{{ url_for('website.review_new') }}" style="margin-top: 0.75rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ review_fields() }}
+    <div class="m-checkbox-field"><input type="checkbox" name="published" id="new_published" checked><label for="new_published">Publish on the website</label></div>
+    <div class="m-checkbox-field"><input type="checkbox" name="featured" id="new_featured"><label for="new_featured">Feature on the home page</label></div>
+    <button type="submit" class="m-btn m-btn-primary">Add review</button>
+  </form>
+</details>
+
+{% if manually_ordered %}
+<form method="post" action="{{ url_for('website.review_reset_order') }}" style="margin-bottom: 0.75rem;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="m-btn m-btn-sm m-btn-secondary">↺ Back to newest first</button>
+</form>
+{% endif %}
+
+{% for r in reviews %}
+<div class="m-card" id="review-{{ r.id }}">
+  <div class="m-card-row">
+    <div class="m-card-title">{{ r.author_name }}</div>
+    <div>
+      {% if r.published %}<span class="m-badge m-badge-success">Live</span>{% else %}<span class="m-badge m-badge-muted">Hidden</span>{% endif %}
+      {% if r.featured %}<span class="m-badge">★ Home</span>{% endif %}
+    </div>
+  </div>
+  <div class="m-card-sub">{% if r.rating %}<span style="color: #f59e0b;">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</span> {% endif %}{% if r.source %}via {{ r.source }}{% endif %}{% if r.review_date %} · {{ r.review_date.day }} {{ r.review_date.strftime('%b %Y') }}{% endif %}</div>
+  <p style="margin: 0.5rem 0; white-space: pre-line; font-size: 0.9rem;">{{ r.text }}</p>
+  <details>
+    <summary style="color: var(--accent); font-size: 0.85rem;">Edit</summary>
+    <form method="post" action="{{ url_for('website.review_edit', review_id=r.id) }}" style="margin-top: 0.6rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {{ review_fields(r) }}
+      <button type="submit" class="m-btn m-btn-secondary">Save</button>
+    </form>
+  </details>
+  <div class="m-card-actions m-gallery-actions">
+    <form method="post" action="{{ url_for('website.review_publish', review_id=r.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm {{ 'm-btn-secondary' if r.published else 'm-btn-primary' }}">{{ 'Unpublish' if r.published else 'Publish' }}</button>
+    </form>
+    <form method="post" action="{{ url_for('website.review_feature', review_id=r.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-secondary">{{ '☆ Unfeature' if r.featured else '★ Feature' }}</button>
+    </form>
+    <form method="post" action="{{ url_for('website.review_move', review_id=r.id, direction='up') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-secondary" aria-label="Move earlier"{% if loop.first %} disabled{% endif %}>↑</button>
+    </form>
+    <form method="post" action="{{ url_for('website.review_move', review_id=r.id, direction='down') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-secondary" aria-label="Move later"{% if loop.last %} disabled{% endif %}>↓</button>
+    </form>
+    <form method="post" action="{{ url_for('website.review_delete', review_id=r.id) }}" onsubmit="return confirm('Delete this review permanently?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-danger" aria-label="Delete review">🗑</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="m-empty">No reviews added by hand yet.</div>
+{% endfor %}
+
+{% elif active_tab == 'faq' %}
+<details class="m-card"{% if not faqs %} open{% endif %}>
+  <summary class="m-card-title" style="color: var(--accent);">＋ Add a question</summary>
+  <form method="post" action="{{ url_for('website.faq_new') }}" style="margin-top: 0.75rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="m-field"><label>Question</label><input type="text" name="question" maxlength="300" required></div>
+    <div class="m-field"><label>Answer (Markdown)</label><textarea name="answer" rows="5" maxlength="10000" required></textarea></div>
+    <div class="m-checkbox-field"><input type="checkbox" name="published" id="faq_published" checked><label for="faq_published">Publish on the website</label></div>
+    <button type="submit" class="m-btn m-btn-primary">Add question</button>
+  </form>
+</details>
+
+{% for f in faqs %}
+<div class="m-card" id="faq-{{ f.id }}">
+  <div class="m-card-row">
+    <div class="m-card-title">{{ f.question }}</div>
+    <div>{% if f.published %}<span class="m-badge m-badge-success">Live</span>{% else %}<span class="m-badge m-badge-muted">Hidden</span>{% endif %}</div>
+  </div>
+  <div style="margin: 0.5rem 0; font-size: 0.9rem; color: var(--text-muted);">{{ f.answer|markdown }}</div>
+  <details>
+    <summary style="color: var(--accent); font-size: 0.85rem;">Edit</summary>
+    <form method="post" action="{{ url_for('website.faq_edit', item_id=f.id) }}" style="margin-top: 0.6rem;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="m-field"><label>Question</label><input type="text" name="question" maxlength="300" required value="{{ f.question }}"></div>
+      <div class="m-field"><label>Answer (Markdown)</label><textarea name="answer" rows="5" maxlength="10000" required>{{ f.answer }}</textarea></div>
+      <button type="submit" class="m-btn m-btn-secondary">Save</button>
+    </form>
+  </details>
+  <div class="m-card-actions m-gallery-actions">
+    <form method="post" action="{{ url_for('website.faq_publish', item_id=f.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm {{ 'm-btn-secondary' if f.published else 'm-btn-primary' }}">{{ 'Unpublish' if f.published else 'Publish' }}</button>
+    </form>
+    <form method="post" action="{{ url_for('website.faq_move', item_id=f.id, direction='up') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-secondary" aria-label="Move earlier"{% if loop.first %} disabled{% endif %}>↑</button>
+    </form>
+    <form method="post" action="{{ url_for('website.faq_move', item_id=f.id, direction='down') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-secondary" aria-label="Move later"{% if loop.last %} disabled{% endif %}>↓</button>
+    </form>
+    <form method="post" action="{{ url_for('website.faq_delete', item_id=f.id) }}" onsubmit="return confirm('Delete this question permanently?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="m-btn m-btn-sm m-btn-danger" aria-label="Delete question">🗑</button>
+    </form>
+  </div>
+</div>
+{% else %}
+<div class="m-empty">No questions yet.</div>
+{% endfor %}
+{% endif %}
+{% endblock %}
