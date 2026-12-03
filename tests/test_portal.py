@@ -244,3 +244,19 @@ def test_nav_shows_name_when_signed_in(app_ctx, sent_mail):
     _sign_in(c, sent_mail)
     body = c.get('/').data.decode()
     assert 'Ava' in body and 'href="/account/"' in body
+
+
+def test_outstanding_uses_balance_due_not_total(app_ctx, sent_mail):
+    """Deposits / part payments reduce what the portal says is owed."""
+    from app.models import Payment
+    with app_ctx.app_context():
+        inv = Invoice.query.filter_by(invoice_number='I-1').first()
+        db.session.add(Payment(invoice_id=inv.id, amount=45, method='Bank Transfer'))
+        db.session.commit()
+    c = app_ctx.test_client()
+    _sign_in(c, sent_mail)
+    body = c.get('/account/').data.decode()
+    stats = body.split('class="portal-stats"', 1)[1].split('</div>\n</div>', 1)[0]
+    assert '$75.00' in stats and '$120.00' not in stats
+    # The invoice row shows the balance due (and the full total as context).
+    assert '$75.00<span class="portal-row-sub">of $120.00</span>' in body

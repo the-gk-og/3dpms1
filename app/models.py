@@ -49,6 +49,12 @@ class BusinessSettings(db.Model):
     # command (run daily from an external cron) this many days after a job is completed.
     auto_survey_enabled = db.Column(db.Boolean, default=False)
     auto_survey_delay_days = db.Column(db.Integer, default=3)
+    # Automatic invoice reminders — sent by the `flask send-reminders` CLI command
+    # (run daily from an external cron). Offsets are days relative to the due date,
+    # comma-separated: negative = before, 0 = on the day, positive = after.
+    invoice_reminders_enabled = db.Column(db.Boolean, default=False)
+    invoice_reminder_offsets = db.Column(db.String(200), default='-3,0,7')
+    invoice_reminder_message = db.Column(db.Text)
     hourly_rate = db.Column(db.Float, default=0.0)
     # Payment details
     pay_id = db.Column(db.String(200))
@@ -387,6 +393,7 @@ class Invoice(db.Model):
     last_reminder_sent_at = db.Column(db.DateTime)
     archived = db.Column(db.Boolean, default=False)
     deposit_percent = db.Column(db.Float, default=0.0)  # 0 = no deposit requested (see app/payments.py)
+    send_reminders = db.Column(db.Boolean, default=True)  # automatic reminders (app/invoice_reminders.py)
     items = db.relationship('InvoiceItem', backref='invoice', lazy=True, cascade='all, delete-orphan')
 
     @property
@@ -875,3 +882,19 @@ class HomePageContent(db.Model):
     step_3_text = db.Column(db.Text)
     show_reviews = db.Column(db.Boolean, default=True, nullable=False)
     show_faq = db.Column(db.Boolean, default=True, nullable=False)
+
+
+class InvoiceReminder(db.Model):
+    """One automatic reminder email sent for an invoice at a given schedule offset
+    (days relative to its due date). The unique constraint makes each offset send
+    at most once per invoice — see app/invoice_reminders.py."""
+    __table_args__ = (db.UniqueConstraint('invoice_id', 'offset_days', name='uq_invoice_reminder_offset'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoice.id'), nullable=False, index=True)
+    invoice = db.relationship('Invoice', backref=db.backref(
+        'reminders', lazy=True, cascade='all, delete-orphan', order_by='InvoiceReminder.sent_at'))
+    offset_days = db.Column(db.Integer, nullable=False)
+    sent_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    amount_due = db.Column(db.Float)  # balance due quoted in the email
+    email = db.Column(db.String(200))

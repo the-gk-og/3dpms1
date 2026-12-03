@@ -155,6 +155,12 @@ def save_settings():
             business.auto_survey_delay_days = max(0, int(request.form.get('auto_survey_delay_days', 3) or 0))
         except ValueError:
             pass
+        if 'invoice_reminder_offsets' in request.form:
+            from app.invoice_reminders import parse_offsets, format_offsets
+            business.invoice_reminders_enabled = request.form.get('invoice_reminders_enabled') == 'on'
+            business.invoice_reminder_offsets = format_offsets(
+                parse_offsets(request.form.get('invoice_reminder_offsets')))
+            business.invoice_reminder_message = request.form.get('invoice_reminder_message', '').strip()
         business.portal_sign_in_email_subject = request.form.get('portal_sign_in_email_subject', '')
         business.portal_sign_in_email_body_html = request.form.get('portal_sign_in_email_body_html', '')
 
@@ -425,6 +431,19 @@ EMAIL_PREVIEW_SAMPLES = {
     },
 }
 
+# Scheduled invoice reminders (app/invoice_reminders.py) — not customisable beyond the
+# message set in Settings, so it has no subject/body template fields.
+EMAIL_PREVIEW_SAMPLES['invoice_reminder'] = {
+    'label': 'Scheduled Invoice Reminder',
+    'default_subject': 'Upcoming payment: invoice {{document_number}} is due {{due_date}}',
+    'context': {
+        'client_name': 'Jamie Smith', 'business_name': '{business_name}',
+        'document_number': 'INV-2026-0091', 'total': '184.50', 'amount_paid': '50.00',
+        'balance_due': '134.50', 'due_date': '07 August 2026', 'days_until_due': '3',
+        'days_overdue': '0', 'invoice_link': 'https://example.com/pay/sample-token',
+    },
+}
+
 
 @settings_bp.route('/email-preview/<template_key>', methods=['GET', 'POST'])
 @login_required
@@ -449,6 +468,8 @@ def email_preview(template_key):
         subject_raw = getattr(business, f'{template_key}_email_subject', '') or ''
         body_raw = getattr(business, f'{template_key}_email_body_html', '') or ''
 
+    if template_key == 'invoice_reminder':
+        context['message'] = business.invoice_reminder_message or ''
     subject = render_email_template(subject_raw, context) or \
         render_email_template(sample['default_subject'], context)
     custom_html = render_email_template(body_raw, context, escape_html=True)

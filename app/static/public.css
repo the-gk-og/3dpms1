@@ -2010,3 +2010,6 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .pub-faq-answer { padding: 0 1.25rem 1.1rem; font-size: 0.975rem; }
 .pub-faq-answer > p:first-of-type { font-size: inherit; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .pub-faq-item > summary .fa { transition: none; } }
+
+/* ==== Invoice reminders: portal balance due ==== */
+.portal-amount .portal-row-sub { display: block; }

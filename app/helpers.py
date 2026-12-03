@@ -558,6 +558,42 @@ def default_email_html(template_key, context, business):
         )
         return _email_shell(business, f'Order {c.get("document_number","")} is ready', body)
 
+    if template_key == 'invoice_reminder':
+        # Scheduled reminders (app/invoice_reminders.py) — quotes the balance still
+        # owing, not the invoice total, since deposits/part payments may be in.
+        overdue, until = context.get('days_overdue'), context.get('days_until_due')
+        if overdue and str(overdue) != '0':
+            when = f'was due on <strong>{c.get("due_date","")}</strong> and is now <strong>{c["days_overdue"]} day{"s" if str(overdue) != "1" else ""} overdue</strong>'
+        elif until and str(until) != '0':
+            when = f'is due on <strong>{c.get("due_date","")}</strong> (in {c["days_until_due"]} day{"s" if str(until) != "1" else ""})'
+        else:
+            when = f'is due <strong>today</strong> ({c.get("due_date","")})'
+        paid_line = (
+            f'<p style="color:#6b7280;font-size:14px;">Invoice total ${c.get("total","")}, '
+            f'${c["amount_paid"]} already received — thank you.</p>'
+        ) if context.get('amount_paid') else ''
+        message = ''.join(
+            f'<p>{_esc(para).replace(chr(10), "<br>")}</p>'
+            for para in str(context.get('message') or '').replace('\r\n', '\n').split('\n\n') if para.strip()
+        )
+        link = context.get('invoice_link')
+        link_line = (
+            f'<p style="font-size:13px;color:#6b7280;">Or open your invoice here: '
+            f'<a href="{_esc(link)}">{_esc(link)}</a></p>'
+        ) if link else ''
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">Payment reminder</h2>'
+            f'<p>Hi {client_name},</p>'
+            f'<p>Just a reminder that invoice <strong>{c.get("document_number","")}</strong> {when}.</p>'
+            f'<p style="font-size:18px;margin:16px 0;">Amount owing: <strong>${c.get("balance_due","")}</strong></p>'
+            f'{paid_line}'
+            f'{message}'
+            f'<p>A copy of the invoice is attached. If you\u2019ve already paid, please ignore this email.</p>'
+            f'{_email_button(link, "View & Pay Invoice")}'
+            f'{link_line}'
+        )
+        return _email_shell(business, f'Payment reminder — {c.get("document_number","")} — ${c.get("balance_due","")} owing', body)
+
     if template_key == 'overdue_reminder':
         days = context.get('days_overdue')
         overdue_line = (

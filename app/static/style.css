@@ -1678,3 +1678,9 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 @media (max-width: 760px) {
   .website-three { grid-template-columns: 1fr; }
 }
+
+/* ==== Invoice reminders ==== */
+.reminder-note { color: var(--text-muted); font-size: 0.85rem; margin: 0 0 0.5rem; }
+.reminder-list { display: flex; flex-direction: column; }
+.reminder-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.invoice-reminder-settings textarea { width: 100%; }

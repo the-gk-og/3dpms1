@@ -217,6 +217,23 @@
     </div>
   </div>
 
+  <div class="form-section invoice-reminder-settings">
+    <h3>Automatic Invoice Reminders</h3>
+    <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
+      Emails the client about unpaid invoices on a schedule around the due date, quoting the
+      balance still owing with a link to the invoice. Each step sends once per invoice; paid,
+      cancelled and draft invoices, and invoices with reminders switched off, are skipped.
+      Needs a daily cron job running <code>docker compose exec web flask send-reminders</code>.
+    </p>
+    <div class="form-grid-2">
+      <label class="auto-survey-toggle"><input type="checkbox" name="invoice_reminders_enabled"{% if business.invoice_reminders_enabled %} checked{% endif %}> Send invoice reminders automatically</label>
+      <label>Schedule (days from due date)<input type="text" name="invoice_reminder_offsets" value="{{ business.invoice_reminder_offsets if business.invoice_reminder_offsets is not none else '-3, 0, +7' }}" placeholder="-3, 0, +7">
+        <small style="color: var(--text-muted);">Comma-separated: negative = before the due date, 0 = on the day, positive = after.</small></label>
+    </div>
+    <label>Extra message (optional)<textarea name="invoice_reminder_message" rows="3" placeholder="e.g. You can pay by bank transfer or card — reply to this email if you have any questions.">{{ business.invoice_reminder_message or '' }}</textarea></label>
+    <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0.35rem 0 0;"><a href="{{ url_for('settings.email_preview', template_key='invoice_reminder') }}" target="_blank">Preview the reminder email</a> (uses the saved message).</p>
+  </div>
+
   <div class="form-section">
     <h3>Custom Email Templates</h3>
     <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">

@@ -400,3 +400,68 @@ def _register_cli(app):
         db.session.rollback()
         FeedbackSurvey.query.filter_by(job_id=job.id, responded_at=None).delete()
         db.session.commit()
+
+    @app.cli.command('send-reminders')
+    @click.option('--dry-run', is_flag=True, help='List what would be sent without actually emailing anyone.')
+    @click.option('--base-url', envvar='PUBLIC_BASE_URL', default=None,
+                  help='Public address used for the invoice link, e.g. https://print.example.com '
+                       '(defaults to SERVER_NAME, then the Website in Settings).')
+    def send_reminders(dry_run, base_url):
+        """Email clients scheduled invoice reminders (e.g. 3 days before the due date,
+        on the day, 7 days after — set under Settings > Email, only when automatic
+        reminders are turned on there). Intended to run daily via an external cron job
+        (e.g. `docker compose exec web flask send-reminders`) — this app has no
+        built-in scheduler, so nothing runs this automatically on its own.
+
+        Each schedule step is sent at most once per invoice (logged in the
+        invoice_reminder table), so running this daily — or more often — is safe.
+        See app/invoice_reminders.py for exactly which invoices qualify.
+        """
+        from contextlib import nullcontext
+        from app.helpers import get_business_settings, notify_admin_new_submission, EmailNotConfiguredError
+        from app.invoice_reminders import run_reminders, reminders_due
+
+        business = get_business_settings()
+        if not business.invoice_reminders_enabled:
+            click.echo('Automatic invoice reminders are turned off (Settings > Email) — nothing to do.')
+            return
+
+        base_url = (base_url or '').strip() or None
+        if not base_url and not app.config.get('SERVER_NAME'):
+            base_url = (business.website or '').strip() or None
+            if base_url and '://' not in base_url:
+                base_url = 'https://' + base_url
+        if not dry_run and not base_url and not app.config.get('SERVER_NAME') and reminders_due(business)[0]:
+            click.echo('Cannot build invoice links — pass --base-url (or set PUBLIC_BASE_URL) '
+                       'or fill in Website under Settings > Business.')
+            return
+        url_context = app.test_request_context(base_url=base_url) if base_url else nullcontext()
+
+        with url_context:
+            try:
+                sent, skipped_no_email, failed = run_reminders(business, dry_run=dry_run)
+            except EmailNotConfiguredError:
+                click.echo('SMTP is not configured — set it up in Settings before running this command.')
+                return
+
+        prefix = 'Would send' if dry_run else 'Sent'
+        click.echo(f'{prefix} {len(sent)} reminder(s): {", ".join(sent) or "none"}')
+        if skipped_no_email:
+            click.echo(f'Skipped (no client email): {", ".join(skipped_no_email)}')
+        if failed:
+            click.echo(f'Failed: {", ".join(failed)}')
+
+        if not dry_run and (sent or failed):
+            lines = []
+            if sent:
+                lines.append(f'Reminders sent: {", ".join(sent)}')
+            if skipped_no_email:
+                lines.append(f'Skipped, no client email on file: {", ".join(skipped_no_email)}')
+            if failed:
+                lines.append(f'Failed to send: {", ".join(failed)}')
+            try:
+                notify_admin_new_submission(
+                    business, subject=f'Invoice reminders — {len(sent)} sent', body_text='\n'.join(lines),
+                )
+            except Exception:
+                pass  # best-effort — the reminders themselves already went out
