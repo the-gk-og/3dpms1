@@ -1089,11 +1089,28 @@ class TrackableOrder:
     that started life as a quote and never had a public Request (e.g. staff-created
     quotes for walk-ins/phone orders)."""
 
-    def __init__(self, client_number, title, tracking_status, created_at):
+    def __init__(self, client_number, title, tracking_status, created_at, job=None):
         self.client_number = client_number
         self.title = title
         self.tracking_status = tracking_status
         self.created_at = created_at
+        self.job = job  # the job behind tracking_status, if any (for live progress)
+
+    @property
+    def live_progress(self):
+        """'Printing — 64%, about 2 h left' while the job is live on a Bambu printer
+        (see app/bambu.py), else None."""
+        if self.job is None:
+            return None
+        from app.bambu import customer_progress
+        return customer_progress(self.job)
+
+    @property
+    def live_percent(self):
+        if not self.live_progress:
+            return None
+        status = self.job.printer.live_status
+        return status.percent if status else None
 
 
 def _tracking_status_for_quote(quote):
@@ -1139,13 +1156,15 @@ def find_trackable_order(order_number, verify_method, contact_value):
 
     req = OrderRequest.query.filter(OrderRequest.reference_number.ilike(order_number)).first()
     if req and _contact_matches(req.client):
-        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at)
+        job = req.quote.jobs[0] if req.status == 'Converted' and req.quote and req.quote.jobs else None
+        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at, job=job)
 
     quote = Quote.query.filter(Quote.reference_number.ilike(order_number)).first()
     if quote and _contact_matches(quote.client):
         title = f'Order for {quote.client.name}' if quote.client else 'Order'
         return TrackableOrder(
             quote.client_number, title, _tracking_status_for_quote(quote), quote.created_at,
+            job=quote.jobs[0] if quote.jobs and not quote.archived else None,
         )
 
     return None

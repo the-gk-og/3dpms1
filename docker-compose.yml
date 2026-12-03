@@ -21,6 +21,23 @@ services:
       - ./data/uploads:/app/app/uploads
       - ./data/static_uploads:/app/app/static/uploads
 
+  # --- Optional: live status from Bambu Lab printers -----------------------------
+  # Keeps an MQTT connection to each printer with live status turned on (Printers
+  # page > edit printer) and stores its progress. The host running this must be
+  # able to reach the printer's LAN IP on port 8883, and must share the database
+  # with `web`. The "Refresh now" button works without it. See app/bambu.py.
+  #
+  # printer-watch:
+  #   build: .
+  #   restart: unless-stopped
+  #   command: ["flask", "--app", "run:app", "printers-watch"]
+  #   environment:
+  #     SECRET_KEY: ${SECRET_KEY}
+  #     FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:-}
+  #     DATABASE_URL: ${DATABASE_URL:-sqlite:////app/instance/app.db}
+  #   volumes:
+  #     - ./data/instance:/app/instance
+
   # --- Optional: switch to Postgres instead of SQLite -------------------------------
   # Uncomment this service, set DATABASE_URL in .env to:
   #   postgresql://3dpms:CHANGE_ME@db:5432/3dpms

@@ -2010,3 +2010,8 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .pub-faq-answer { padding: 0 1.25rem 1.1rem; font-size: 0.975rem; }
 .pub-faq-answer > p:first-of-type { font-size: inherit; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .pub-faq-item > summary .fa { transition: none; } }
+
+/* ==== Bambu Lab live printer status (order tracking) ==== */
+.pub-track-live { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.85rem; font-weight: 600; }
+.pub-track-live-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 0.4rem; }
+.pub-track-live-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }

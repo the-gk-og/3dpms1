@@ -174,6 +174,15 @@ def run_migrations(db):
         'accepted_version': 'VARCHAR(20)',
     })
 
+    # Bambu Lab LAN live status (the printer_status table comes from db.create_all()).
+    column_migrations.setdefault('printer', {}).update({
+        'bambu_enabled': 'BOOLEAN DEFAULT 0',
+        'bambu_ip': 'VARCHAR(64)',
+        'bambu_serial': 'VARCHAR(64)',
+        'bambu_access_code': 'TEXT',
+        'bambu_auto_status': 'BOOLEAN DEFAULT 1',
+    })
+
     for table, columns in column_migrations.items():
         if table not in existing_tables:
             continue

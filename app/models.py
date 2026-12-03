@@ -555,6 +555,42 @@ class Printer(db.Model):
     notes = db.Column(db.Text)
     active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Bambu Lab LAN live status (see app/bambu.py). The access code is the printer's
+    # LAN MQTT password, so it's encrypted at rest and never echoed back in the UI.
+    bambu_enabled = db.Column(db.Boolean, default=False)
+    bambu_ip = db.Column(db.String(64))
+    bambu_serial = db.Column(db.String(64))
+    bambu_access_code = db.Column(EncryptedString)
+    # Move the printer's active job Queued -> Printing -> Post-Processing as the
+    # printer starts and finishes.
+    bambu_auto_status = db.Column(db.Boolean, default=True)
+
+    @property
+    def bambu_configured(self):
+        return bool(self.bambu_enabled and self.bambu_ip and self.bambu_serial and self.bambu_access_code)
+
+
+class PrinterStatus(db.Model):
+    """Latest live state reported by a printer over Bambu LAN MQTT (one row per
+    printer, written by app/bambu.py). updated_at is the last report received;
+    last_error is the most recent connection problem (cleared on success)."""
+    id = db.Column(db.Integer, primary_key=True)
+    printer_id = db.Column(db.Integer, db.ForeignKey('printer.id'), unique=True, nullable=False)
+    printer = db.relationship('Printer', backref=db.backref('live_status', uselist=False, cascade='all, delete-orphan'))
+    gcode_state = db.Column(db.String(20))
+    percent = db.Column(db.Integer)
+    remaining_minutes = db.Column(db.Integer)
+    layer = db.Column(db.Integer)
+    total_layers = db.Column(db.Integer)
+    file_name = db.Column(db.String(300))
+    nozzle_temp = db.Column(db.Float)
+    nozzle_target = db.Column(db.Float)
+    bed_temp = db.Column(db.Float)
+    bed_target = db.Column(db.Float)
+    chamber_temp = db.Column(db.Float)
+    last_error = db.Column(db.String(300))
+    updated_at = db.Column(db.DateTime)
+    last_attempt_at = db.Column(db.DateTime)
 
 
 class JobFile(db.Model):

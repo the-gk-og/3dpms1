@@ -1,0 +1,21 @@
+{# Refreshes the live printer cards ([data-live-printer]) every 15 s from printers.live_json. #}
+<script>
+(function () {
+  var slots = document.querySelectorAll('[data-live-printer]');
+  if (!slots.length) return;
+  function refresh() {
+    if (document.hidden) return;
+    fetch('{{ url_for('printers.live_json') }}', {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        data.printers.forEach(function (p) {
+          document.querySelectorAll('[data-live-printer="' + p.id + '"]').forEach(function (el) { el.innerHTML = p.html; });
+        });
+      })
+      .catch(function () {});
+  }
+  setInterval(refresh, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+})();
+</script>
