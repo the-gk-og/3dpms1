@@ -283,6 +283,10 @@ class Quote(db.Model):
     accepted_ip = db.Column(db.String(64))
     accepted_user_agent = db.Column(db.String(300))
     accepted_version = db.Column(db.String(20))
+    # Discount code snapshot (see app/discounts.py) — applied after markup, before surcharge.
+    discount_code = db.Column(db.String(40))
+    discount_kind = db.Column(db.String(10))  # 'percent' | 'fixed'
+    discount_value = db.Column(db.Float, default=0.0)
     items = db.relationship('QuoteItem', backref='quote', lazy=True, cascade='all, delete-orphan')
 
     @property
@@ -312,6 +316,12 @@ class Quote(db.Model):
             return json.loads(self.surcharge_overrides or '{}')
         except (ValueError, TypeError):
             return {}
+
+    @property
+    def discount_amount(self):
+        """Dollar value of the discount code on this document (0 when none)."""
+        from app.discounts import document_discount_amount
+        return document_discount_amount(self)
 
     @property
     def originating_request(self):
@@ -387,6 +397,10 @@ class Invoice(db.Model):
     last_reminder_sent_at = db.Column(db.DateTime)
     archived = db.Column(db.Boolean, default=False)
     deposit_percent = db.Column(db.Float, default=0.0)  # 0 = no deposit requested (see app/payments.py)
+    # Discount code snapshot (see app/discounts.py) — applied after markup, before surcharge.
+    discount_code = db.Column(db.String(40))
+    discount_kind = db.Column(db.String(10))  # 'percent' | 'fixed'
+    discount_value = db.Column(db.Float, default=0.0)
     items = db.relationship('InvoiceItem', backref='invoice', lazy=True, cascade='all, delete-orphan')
 
     @property
@@ -416,6 +430,12 @@ class Invoice(db.Model):
             return json.loads(self.surcharge_overrides or '{}')
         except (ValueError, TypeError):
             return {}
+
+    @property
+    def discount_amount(self):
+        """Dollar value of the discount code on this document (0 when none)."""
+        from app.discounts import document_discount_amount
+        return document_discount_amount(self)
 
     @property
     def originating_request(self):
@@ -606,6 +626,7 @@ class Request(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     quote_id = db.Column(db.Integer, db.ForeignKey('quote.id'))
     quote = db.relationship('Quote', foreign_keys=[quote_id])
+    discount_code = db.Column(db.String(40))  # entered on the order form; carried to the quote
 
     @property
     def display_number(self):
@@ -875,3 +896,45 @@ class HomePageContent(db.Model):
     step_3_text = db.Column(db.Text)
     show_reviews = db.Column(db.Boolean, default=True, nullable=False)
     show_faq = db.Column(db.Boolean, default=True, nullable=False)
+
+
+class DiscountCode(db.Model):
+    """A promo code customers can enter on the order form, or the owner can apply to a
+    quote/invoice. `code` is stored upper-case so matching is case-insensitive."""
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(40), unique=True, nullable=False, index=True)
+    kind = db.Column(db.String(10), default='percent')  # 'percent' | 'fixed' (AUD)
+    value = db.Column(db.Float, default=0.0)
+    min_order = db.Column(db.Float, default=0.0)  # 0 = no minimum
+    starts_on = db.Column(db.Date)
+    ends_on = db.Column(db.Date)
+    max_uses = db.Column(db.Integer)  # None/0 = unlimited
+    once_per_customer = db.Column(db.Boolean, default=False)
+    active = db.Column(db.Boolean, default=True)
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    redemptions = db.relationship('DiscountRedemption', backref='discount', lazy=True,
+                                  cascade='all, delete-orphan')
+
+    @property
+    def use_count(self):
+        return len(self.redemptions)
+
+    @property
+    def describe(self):
+        if self.kind == 'fixed':
+            return f'${self.value or 0:,.2f} off'
+        return f'{self.value or 0:g}% off'
+
+
+class DiscountRedemption(db.Model):
+    """One use of a code — recorded when a quote carrying it is accepted, or an
+    invoice carrying it is created. A quote and the invoice made from it share one row."""
+    id = db.Column(db.Integer, primary_key=True)
+    discount_id = db.Column(db.Integer, db.ForeignKey('discount_code.id'), nullable=False)
+    client_id = db.Column(db.Integer, db.ForeignKey('client.id'))
+    client = db.relationship('Client')
+    quote_id = db.Column(db.Integer, db.ForeignKey('quote.id'))
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoice.id'))
+    amount = db.Column(db.Float, default=0.0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

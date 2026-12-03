@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block page_title %}Discounts{% endblock %}
+{% macro code_fields(dc=None) %}
+  <div class="form-grid-2">
+    <label>Code
+      <input type="text" name="code" value="{{ dc.code if dc else '' }}" maxlength="40" required placeholder="e.g. SUMMER10" autocomplete="off" style="text-transform: uppercase;">
+    </label>
+    <label>Type
+      <select name="kind">
+        <option value="percent"{% if not dc or dc.kind == 'percent' %} selected{% endif %}>Percentage off</option>
+        <option value="fixed"{% if dc and dc.kind == 'fixed' %} selected{% endif %}>Fixed amount off (AUD)</option>
+      </select>
+    </label>
+    <label>Amount (% or $)
+      <input type="number" name="value" step="0.01" min="0.01" required value="{{ dc.value if dc else '' }}">
+    </label>
+    <label>Minimum order ($, optional)
+      <input type="number" name="min_order" step="0.01" min="0" value="{{ dc.min_order if dc and dc.min_order else '' }}">
+    </label>
+    <label>Starts (optional)
+      <input type="date" name="starts_on" value="{{ dc.starts_on.isoformat() if dc and dc.starts_on else '' }}">
+    </label>
+    <label>Ends (optional, inclusive)
+      <input type="date" name="ends_on" value="{{ dc.ends_on.isoformat() if dc and dc.ends_on else '' }}">
+    </label>
+    <label>Max total uses (blank = unlimited)
+      <input type="number" name="max_uses" step="1" min="0" value="{{ dc.max_uses if dc and dc.max_uses else '' }}">
+    </label>
+    <label class="checkbox-item checkbox-plain" style="align-self: end;">
+      <input type="checkbox" name="once_per_customer"{% if dc and dc.once_per_customer %} checked{% endif %}> One use per customer
+    </label>
+    <label style="grid-column: 1 / -1;">Notes (staff only)
+      <textarea name="notes" rows="2" maxlength="2000">{{ dc.notes if dc and dc.notes else '' }}</textarea>
+    </label>
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2><i class="fa fa-tag" aria-hidden="true" style="color: var(--accent);"></i> Discounts</h2>
+    <p style="color: var(--text-muted); margin: 0.35rem 0 0; font-size: 0.9rem;">
+      Codes customers can enter on the order form, or you can apply to a quote or invoice.
+      The discount comes off after markup and before any payment surcharge.
+    </p>
+  </div>
+</div>
+
+{% if editing %}
+<form method="post" action="{{ url_for('discounts.edit', code_id=editing.id) }}" class="panel">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h3 style="margin-top: 0;">Edit {{ editing.code }}</h3>
+  {{ code_fields(editing) }}
+  <p class="form-hint">Quotes and invoices that already have this code keep the amount they were issued with.</p>
+  <div class="website-actions">
+    <button type="submit">Save code</button>
+    <a href="{{ url_for('discounts.index') }}" class="btn-secondary">Cancel</a>
+  </div>
+</form>
+{% else %}
+<details class="panel discount-new"{% if not codes %} open{% endif %}>
+  <summary><strong><i class="fa fa-plus" aria-hidden="true"></i> New discount code</strong></summary>
+  <form method="post" action="{{ url_for('discounts.create') }}" style="margin-top: 1rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ code_fields() }}
+    <button type="submit">Create code</button>
+  </form>
+</details>
+{% endif %}
+
+<div class="panel">
+  {% if codes %}
+  <div class="table-scroll">
+  <table class="data-table discount-table">
+    <thead>
+      <tr><th>Code</th><th>Discount</th><th>Min order</th><th>Dates</th><th>Used</th><th>Rules</th><th>Status</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for dc in codes %}
+      {% set st = code_status(dc) %}
+      <tr{% if not dc.active %} class="discount-row-off"{% endif %}>
+        <td><strong class="discount-code">{{ dc.code }}</strong>{% if dc.notes %}<div class="form-hint">{{ dc.notes }}</div>{% endif %}</td>
+        <td>{{ dc.describe }}</td>
+        <td>{{ '$%.2f'|format(dc.min_order) if dc.min_order else '—' }}</td>
+        <td style="white-space: nowrap;">
+          {% if dc.starts_on or dc.ends_on %}
+          {{ dc.starts_on.strftime('%d %b %Y') if dc.starts_on else 'Now' }} – {{ dc.ends_on.strftime('%d %b %Y') if dc.ends_on else 'no end' }}
+          {% else %}Any time{% endif %}
+        </td>
+        <td>{{ dc.use_count }}{% if dc.max_uses %} / {{ dc.max_uses }}{% endif %}</td>
+        <td>{{ 'Once per customer' if dc.once_per_customer else '—' }}</td>
+        <td><span class="badge discount-status discount-status-{{ st|lower|replace(' ', '-') }}">{{ st }}</span></td>
+        <td>
+          <div class="website-actions">
+            <a href="{{ url_for('discounts.index', edit=dc.id) }}" class="btn-secondary btn-sm">Edit</a>
+            <form method="post" action="{{ url_for('discounts.toggle', code_id=dc.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-secondary btn-sm">{{ 'Disable' if dc.active else 'Enable' }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p style="color: var(--text-muted); margin: 0;">No discount codes yet.</p>
+  {% endif %}
+</div>
+
+{% if recent %}
+<div class="panel">
+  <h3 style="margin-top: 0;">Recent uses</h3>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th>When</th><th>Code</th><th>Customer</th><th>Quote / invoice</th><th>Amount</th></tr></thead>
+    <tbody>
+      {% for r in recent %}
+      <tr>
+        <td>{{ r.created_at.strftime('%d %b %Y') if r.created_at else '' }}</td>
+        <td>{{ r.discount.code }}</td>
+        <td>{{ r.client.name if r.client else '—' }}</td>
+        <td>
+          {% if r.quote_id %}<a href="{{ url_for('main.quote_detail', quote_id=r.quote_id) }}">Quote</a>{% endif %}
+          {% if r.invoice_id %}{% if r.quote_id %} · {% endif %}<a href="{{ url_for('main.invoice_detail', invoice_id=r.invoice_id) }}">Invoice</a>{% endif %}
+        </td>
+        <td>&minus;${{ '%.2f'|format(r.amount or 0) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

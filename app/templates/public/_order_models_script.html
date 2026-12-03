@@ -253,6 +253,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (cb) cb.addEventListener('change', scheduleTotal);
   });
 
+  document.addEventListener('order-discount-changed', function () { scheduleTotal(); });
+
   function scheduleTotal() {
     if (!box || !totalUrl) return;
     clearTimeout(totalTimer);
@@ -286,7 +288,22 @@ document.addEventListener('DOMContentLoaded', function () {
         if (myRun !== totalRun) return;
         total.textContent = ''; breakdown.textContent = ''; warn.textContent = '';
         if (!est.ok) { total.textContent = est.error || 'Estimate unavailable.'; return; }
-        total.appendChild(el('span', 'pub-estimate-amount', money(est.low) + ' – ' + money(est.high)));
+        // Discount code from the Review step (see order_form.html), applied to the range.
+        var disc = window.orderDiscount, low = est.low, high = est.high, discRow = null;
+        if (disc) {
+          var off = function (x) {
+            if (disc.min_order && x < disc.min_order) return x;
+            return Math.max(0, Math.round(disc.kind === 'fixed' ? x - disc.value : x * (1 - Math.min(disc.value, 100) / 100)));
+          };
+          low = off(est.low); high = off(est.high);
+          discRow = el('div', 'pub-estimate-line pub-estimate-discount');
+          discRow.appendChild(el('span', 'pub-swatch is-fee'));
+          discRow.appendChild(el('span', null, 'Code ' + disc.code + ' · ' + disc.label +
+            (disc.min_order && est.low < disc.min_order ? ' (on orders over $' + disc.min_order + ')' : '')));
+          discRow.appendChild(el('span', 'num', high < est.high ? '−' + money(est.high - high) : ''));
+        }
+        total.appendChild(el('span', 'pub-estimate-amount', money(low) + ' – ' + money(high)));
+        if (discRow) breakdown.appendChild(discRow);
         total.appendChild(el('span', 'pub-estimate-material', '≈' + Math.round(est.grams).toLocaleString() + ' g · ~' +
           (est.hours < 1 ? '<1' : Math.round(est.hours)) + ' h print'));
         var mats = {};

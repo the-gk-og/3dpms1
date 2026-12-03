@@ -40,6 +40,12 @@
           <div class="detail-label">Type</div>
           <div class="detail-value" style="font-size: 0.85rem; font-weight: 500;">{{ 'Needs design' if req.model_source == 'need_design' else 'Has model' }}</div>
         </div>
+        {% if req.discount_code or req.order_data.discount_code_rejected %}
+        <div>
+          <div class="detail-label">Discount Code</div>
+          <div class="detail-value" style="font-size: 0.85rem; font-weight: 500;">{% if req.discount_code %}<i class="fa fa-tag" aria-hidden="true"></i> {{ req.discount_code }} <small style="color: var(--text-muted);">(carried to the quote)</small>{% else %}<span style="color: var(--text-muted);">Not accepted: {{ req.order_data.discount_code_rejected }}</span>{% endif %}</div>
+        </div>
+        {% endif %}
         {% if req.notify_me %}
         <div>
           <div class="detail-label">Notifications</div>

@@ -88,6 +88,10 @@
             <i class="nav-icon fa fa-globe" aria-hidden="true"></i>
             <span class="nav-label">Website</span>
           </a>
+          <a href="{{ url_for('discounts.index') }}" class="nav-item{% if ep.startswith('discounts.') %} active{% endif %}">
+            <i class="nav-icon fa fa-tag" aria-hidden="true"></i>
+            <span class="nav-label">Discounts</span>
+          </a>
           <a href="{{ url_for('feedback.dashboard') }}" class="nav-item{% if ep.startswith('feedback.') %} active{% endif %}">
             <i class="nav-icon fa fa-star-o" aria-hidden="true"></i>
             <span class="nav-label">Feedback</span>

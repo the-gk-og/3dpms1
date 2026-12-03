@@ -3,6 +3,7 @@
 {% from '_item_form_fields.mobile.html' import item_type_fields_mobile %}
 {% from '_payment_fields.mobile.html' import payment_surcharge_fields_mobile %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_discount_panel.html' import discount_panel %}
 {% block page_title %}{{ invoice.display_number }}{% endblock %}
 {% block content %}
 
@@ -30,6 +31,12 @@
     <span class="m-card-sub">Subtotal</span>
     <span>${{ "%.2f"|format(invoice.subtotal) }}</span>
   </div>
+  {% if invoice.discount_code %}
+  <div class="m-card-row" style="margin-bottom: 0.5rem;">
+    <span class="m-card-sub">Discount ({{ invoice.discount_code }})</span>
+    <span>&minus;${{ "%.2f"|format(invoice.discount_amount) }}</span>
+  </div>
+  {% endif %}
   {% if invoice.surcharge_percent %}
   <div class="m-card-row" style="margin-bottom: 0.5rem;">
     <span class="m-card-sub">Surcharge</span>
@@ -130,6 +137,9 @@
 {% else %}
 <div class="m-empty">No line items yet.</div>
 {% endif %}
+
+<div class="m-section-title">Discount</div>
+{{ discount_panel('invoice', invoice, mobile=True) }}
 
 <div class="m-section-title">Add Line Item</div>
 <div class="m-card">

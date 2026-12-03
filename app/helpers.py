@@ -225,14 +225,15 @@ def calculate_line_price(item_type, filament, weight_g, hardware_cost, print_tim
 
 
 def recalculate_quote_total(quote):
-    _, marked_subtotal = compute_marked_items(quote.items, quote.markup_percent)
-    quote.total = round(marked_subtotal * (1 + (quote.surcharge_percent or 0) / 100), 2)
+    # marked-up subtotal - discount code (app/discounts.py) + surcharge
+    from app.discounts import document_totals
+    quote.total = document_totals(quote)['total']
     return quote.total
 
 
 def recalculate_invoice_total(invoice):
-    _, marked_subtotal = compute_marked_items(invoice.items, invoice.markup_percent)
-    invoice.total = round(marked_subtotal * (1 + (invoice.surcharge_percent or 0) / 100), 2)
+    from app.discounts import document_totals
+    invoice.total = document_totals(invoice)['total']
     return invoice.total
 
 
@@ -385,6 +386,9 @@ def copy_quote_items_to_invoice(quote, invoice):
     invoice.surcharge_overrides = quote.surcharge_overrides
     invoice.markup_percent = quote.markup_percent
     invoice.show_markup_to_client = quote.show_markup_to_client
+    invoice.discount_code = quote.discount_code
+    invoice.discount_kind = quote.discount_kind
+    invoice.discount_value = quote.discount_value
     invoice.payment_method = quote.payment_method
     invoice.notes = quote.notes
     invoice.due_date = default_due_date()

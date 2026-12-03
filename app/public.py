@@ -313,7 +313,20 @@ def order_form():
         if print_estimate:
             order_details['estimate'] = print_estimate
 
+        # Optional discount code (app/discounts.py): kept only if it's valid right now;
+        # the minimum order is checked once the quote is priced.
+        discount_code = None
+        entered_code = (request.form.get('discount_code') or '').strip()
+        if entered_code:
+            from app.discounts import check_code
+            dc, discount_err = check_code(entered_code, client_id=client.id, email=email)
+            if dc:
+                discount_code = dc.code
+            else:
+                order_details['discount_code_rejected'] = f'{entered_code[:40]} — {discount_err}'
+
         new_request = Request(
+            discount_code=discount_code,
             request_number=request_number,
             reference_number=generate_reference_number(),
             client_id=client.id,
@@ -342,6 +355,8 @@ def order_form():
                 summary_html_lines.append('Clean supports')
             if print_estimate:
                 summary_html_lines.append(f'Instant estimate: {describe_combined(print_estimate)}')
+            if discount_code:
+                summary_html_lines.append(f'Discount code: {discount_code}')
             context = {
                 'business_name': business.name or '', 'contact_name': name,
                 'contact_email': email, 'document_number': request_number,
@@ -546,6 +561,9 @@ def upload_signed_quote(token):
         quote.notify_me = request.form.get('notify_me') == 'on'
         if quote.status in ('Draft', 'Sent'):
             quote.status = 'Accepted'
+            if quote.discount_code:
+                from app.discounts import redeem
+                redeem(quote)  # best-effort: a signed copy is accepted regardless
         db.session.commit()
         _notify_signed_quote(business, quote, stored_name, safe_name, ext)
 
@@ -568,10 +586,14 @@ def _quote_page_context(quote):
     from datetime import date
     items, subtotal, markup_percent, markup_amount = _items_and_totals_for_pdf(quote)
     total = quote.total or 0
+    from app.discounts import discount_label
+    discount_amount = quote.discount_amount
     surcharge_amount = 0
     if subtotal and quote.surcharge_percent:
-        surcharge_amount = round(total - subtotal - (markup_amount or 0), 2)
+        surcharge_amount = round(total - subtotal - (markup_amount or 0) + discount_amount, 2)
     return {
+        'summary_discount_amount': discount_amount,
+        'summary_discount_label': discount_label(quote),
         'summary_items': [{'description': it['description'], 'line_total': it['line_total']} for it in items],
         'summary_subtotal': subtotal,
         'summary_markup_percent': markup_percent,
@@ -649,6 +671,15 @@ def accept_quote_online(token):
     if request.form.get('agree') != 'on':
         flash('Please tick the box to confirm you accept the quote and the terms.')
         return back
+
+    if quote.discount_code:
+        from app.discounts import redeem
+        discount_err = redeem(quote)
+        if discount_err:
+            db.session.rollback()
+            flash(f'The discount code on this quote ({quote.discount_code}) is no longer available: '
+                  f'{discount_err} Please get in touch and we\'ll sort out an updated quote.')
+            return back
 
     quote.accepted_at = datetime.utcnow()
     quote.accepted_name = name

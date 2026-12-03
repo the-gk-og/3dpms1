@@ -173,6 +173,14 @@ def run_migrations(db):
         'accepted_user_agent': 'VARCHAR(300)',
         'accepted_version': 'VARCHAR(20)',
     })
+    # Discount codes (discount_code / discount_redemption tables come from db.create_all()).
+    for _t in ('quote', 'invoice'):
+        column_migrations[_t].update({
+            'discount_code': 'VARCHAR(40)',
+            'discount_kind': 'VARCHAR(10)',
+            'discount_value': 'FLOAT DEFAULT 0',
+        })
+    column_migrations['request']['discount_code'] = 'VARCHAR(40)'
 
     for table, columns in column_migrations.items():
         if table not in existing_tables:

@@ -30,6 +30,7 @@ from app.inventory import (
     deduct_filament_for_job, restore_filament_for_job, describe_deduction, low_stock_filaments,
 )
 from app.job_schedule import parse_due_date, due_soon_jobs, assign_to_printer
+from app import discounts as discount_codes
 
 main_bp = Blueprint('main', __name__, url_prefix='/dash')
 
@@ -166,6 +167,8 @@ def _quote_pdf_bytes(quote):
         surcharge_percent=quote.surcharge_percent or 0,
         markup_percent=markup_percent,
         markup_amount=markup_amount,
+        discount_label=discount_codes.discount_label(quote),
+        discount_amount=quote.discount_amount,
         surcharge_notes=_surcharge_notes(quote),
         notes=quote.notes or '',
         logo_path=logo_path,
@@ -212,6 +215,8 @@ def _invoice_pdf_bytes(invoice):
         surcharge_percent=invoice.surcharge_percent or 0,
         markup_percent=markup_percent,
         markup_amount=markup_amount,
+        discount_label=discount_codes.discount_label(invoice),
+        discount_amount=invoice.discount_amount,
         surcharge_notes=_surcharge_notes(invoice),
         notes=invoice.notes or '',
         logo_path=logo_path,
@@ -466,6 +471,7 @@ def edit_quote(quote_id):
     business = get_business_settings()
     # notes/internal_notes are edited via the standalone note editor
     # (main.edit_note / main.save_note) now, not this form.
+    previous_status = quote.status
     quote.status = request.form.get('status', quote.status)
     quote.digital_signature_enabled = request.form.get('digital_signature_enabled') == 'on'
     quote.markup_percent = float(request.form.get('markup_percent', 0) or 0)
@@ -481,6 +487,10 @@ def edit_quote(quote_id):
     quote.surcharge_percent = effective_surcharge
 
     recalculate_quote_total(quote)
+    if quote.discount_code and quote.status == 'Accepted' and previous_status != 'Accepted':
+        discount_err = discount_codes.redeem(quote)
+        if discount_err:
+            flash(f'Heads up: discount code {quote.discount_code} wasn\'t counted as used — {discount_err}')
     db.session.commit()
     flash('Quote updated')
     return redirect(url_for('main.quote_detail', quote_id=quote.id))
@@ -517,6 +527,7 @@ def set_quote_version(quote_id):
 def delete_quote(quote_id):
     quote = Quote.query.get_or_404(quote_id)
     quote_number = quote.display_number
+    discount_codes.release(quote)
     db.session.delete(quote)
     db.session.commit()
     log_audit('quote_deleted', target_type='quote', target_id=quote_id, detail=quote_number)
@@ -714,6 +725,13 @@ def convert_quote_to_invoice(quote_id):
     copy_quote_items_to_invoice(quote, invoice)
     db.session.add(invoice)
     quote.status = 'Invoiced'
+    if invoice.discount_code:
+        db.session.flush()
+        discount_err = discount_codes.redeem(invoice)
+        if discount_err:
+            flash(f'Discount code {invoice.discount_code} left off the invoice: {discount_err}')
+            discount_codes.clear_from_document(invoice)
+            recalculate_invoice_total(invoice)
     db.session.commit()
     if not quote.reference_number:
         quote.reference_number = invoice.reference_number
@@ -961,6 +979,7 @@ def edit_invoice(invoice_id):
 def delete_invoice(invoice_id):
     invoice = Invoice.query.get_or_404(invoice_id)
     invoice_number = invoice.display_number
+    discount_codes.release(invoice)
     db.session.delete(invoice)
     db.session.commit()
     log_audit('invoice_deleted', target_type='invoice', target_id=invoice_id, detail=invoice_number)
@@ -1677,6 +1696,9 @@ def convert_request_to_quote(request_id):
         notify_me=req.notify_me,
         upload_token=generate_upload_token(),
     )
+    discount_err = discount_codes.carry_from_request(req, quote)
+    if discount_err:
+        flash(discount_err)
     db.session.add(quote)
     db.session.commit()
 
