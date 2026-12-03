@@ -6,11 +6,15 @@ import stripe
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, jsonify
 from werkzeug.utils import secure_filename
 
-from app import db, limiter
+from app import db, limiter, csrf
 from app.models import Client, Filament, Invoice, Job, Quote, Request
 from app.testimonials import public_testimonials, public_review_count, rating_summary
 from app.payments import (
     payment_choice_needed, checkout_amount, record_stripe_checkout, notify_part_payment,
+)
+from app.stripe_checkout import (
+    stripe_ready, card_fee_percent, quote_deposit_state, quote_deposit_amount,
+    quote_deposit_percent, deposit_invoice_for_quote,
 )
 from app.helpers import (
     get_business_settings, generate_request_number, generate_reference_number, send_plain_email,
@@ -580,6 +584,18 @@ def _quote_page_context(quote):
         'past_valid_until': bool(quote.valid_until) and quote.valid_until < date.today(),
         'can_accept_online': (not quote.accepted_at and quote.status in ('Draft', 'Sent')
                               and not (quote.valid_until and quote.valid_until < date.today())),
+        **_quote_deposit_context(quote),
+    }
+
+
+def _quote_deposit_context(quote):
+    """'Pay deposit now' on an accepted quote (Stripe Checkout) — see app/stripe_checkout.py."""
+    business = get_business_settings()
+    state = quote_deposit_state(quote, business)
+    return {
+        'deposit_state': state,
+        'deposit_amount': quote_deposit_amount(quote, business) if state == 'due' else 0,
+        'deposit_percent': quote_deposit_percent(quote, business) if state == 'due' else 0,
     }
 
 
@@ -773,7 +789,7 @@ def pay_invoice(token):
     if invoice.status == 'Paid':
         return render_template('pay_invoice.html', invoice=invoice, business=business, already_paid=True)
 
-    if not business.stripe_secret_key or not invoice.stripe_enabled:
+    if not stripe_ready(business) or not invoice.stripe_enabled or invoice.status == 'Cancelled':
         return render_template(
             'pay_invoice.html', invoice=invoice, business=business,
             error='Online payment isn\u2019t set up for this invoice yet. Please use one of the other payment methods listed on your invoice.',
@@ -782,6 +798,11 @@ def pay_invoice(token):
     # Deposits & part payments: let the client choose (or see what's already been
     # paid) before going to Stripe. Invoices with neither redirect straight away.
     option = request.args.get('option')
+    if request.args.get('cancelled'):
+        # Back from Stripe without paying: show the options again instead of bouncing
+        # straight back to a new Checkout page.
+        return render_template('pay_invoice.html', invoice=invoice, business=business,
+                               choose=True, cancelled=True)
     if option not in ('deposit', 'full') and payment_choice_needed(invoice):
         return render_template('pay_invoice.html', invoice=invoice, business=business, choose=True)
     charge, charge_kind = checkout_amount(invoice, option)
@@ -803,6 +824,8 @@ def pay_invoice(token):
     stripe_surcharge_pct = 0.0
     if len(methods) > 1:
         stripe_surcharge_pct = invoice.surcharge_map.get('Stripe', 0) or 0
+    # Business-wide "pass card fee to customer" for invoices that don't list Stripe.
+    stripe_surcharge_pct = stripe_surcharge_pct or card_fee_percent(invoice, business)
 
     line_items = [{
         'price_data': {
@@ -832,7 +855,7 @@ def pay_invoice(token):
             # The webhook records exactly this (surcharge excluded) as a Payment.
             metadata={'invoice_amount': f'{charge:.2f}', 'payment_kind': charge_kind},
             success_url=url_for('public.pay_invoice_success', token=token, _external=True),
-            cancel_url=url_for('public.pay_invoice', token=token, _external=True),
+            cancel_url=url_for('public.pay_invoice', token=token, cancelled=1, _external=True),
         )
     except stripe.error.StripeError:
         return render_template(
@@ -856,7 +879,29 @@ def pay_invoice_success(token):
     return render_template('pay_invoice.html', invoice=invoice, business=business, just_paid=True)
 
 
+@public_bp.route('/q/<token>/deposit', methods=['POST'])
+@limiter.limit('10 per minute')
+def pay_quote_deposit(token):
+    """'Pay deposit now' on an accepted quote: turns the quote into a Sent invoice with the
+    deposit set (or reuses the invoice staff already made) and hands over to the normal
+    invoice Checkout, so the webhook, part-payment bookkeeping and receipts are shared."""
+    quote = Quote.query.filter_by(upload_token=token).first()
+    if not quote:
+        abort(404)
+    back = redirect(url_for('public.upload_signed_quote', token=token))
+    business = get_business_settings()
+    state = quote_deposit_state(quote, business)
+    if state == 'paid':
+        flash('Thanks \u2014 we\u2019ve already received a payment for this quote.')
+        return back
+    if state != 'due':
+        return back
+    invoice = deposit_invoice_for_quote(quote, business)
+    return redirect(url_for('public.pay_invoice', token=invoice.pay_token, option='deposit'))
+
+
 @public_bp.route('/webhooks/stripe', methods=['POST'])
+@csrf.exempt  # Stripe can't send a CSRF token; the signature check below authenticates it
 def stripe_webhook():
     """Receives payment confirmations from Stripe. This is the only place an invoice
     is actually marked Paid \u2014 never the success-page redirect, which the client's
@@ -876,6 +921,8 @@ def stripe_webhook():
 
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
+        if session.get('payment_status') not in (None, 'paid'):
+            return '', 200  # e.g. a delayed method still pending — nothing received yet
         token = session.get('client_reference_id')
         invoice = Invoice.query.filter_by(pay_token=token).first() if token else None
         was_paid = invoice.status == 'Paid' if invoice else True

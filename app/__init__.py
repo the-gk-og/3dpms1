@@ -157,6 +157,10 @@ def create_app(test_config=None):
     from app.helpers import is_mobile_request, render_markdown
     app.jinja_env.globals['is_mobile_request'] = is_mobile_request
     app.jinja_env.filters['markdown'] = render_markdown
+    # Stripe Checkout helpers for templates (Pay buttons, masked keys in Settings)
+    from app.stripe_checkout import stripe_ready, mask_secret, key_mode
+    app.jinja_env.globals.update(stripe_ready=stripe_ready, mask_secret=mask_secret,
+                                 stripe_key_mode=key_mode)
 
     return app
 

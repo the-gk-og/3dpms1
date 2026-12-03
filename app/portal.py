@@ -44,6 +44,7 @@ from app.helpers import (
     _build_email_message, _smtp_send,
 )
 from app.models import Client, Invoice, Job, PortalLoginToken, PortalSession, Quote, Request
+from app.stripe_checkout import stripe_ready
 
 log = logging.getLogger(__name__)
 
@@ -414,7 +415,7 @@ def _quote_upload_url(quote):
 
 def _invoice_pay_url(invoice, business):
     if (invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token
-            and business.stripe_secret_key and invoice.stripe_enabled):
+            and stripe_ready(business) and invoice.stripe_enabled):
         return url_for('public.pay_invoice', token=invoice.pay_token)
     return None
 

@@ -80,19 +80,32 @@
     <div class="m-section-title">Other Payment Methods</div>
     <div class="m-field"><label>PayPal Email</label><input type="email" name="paypal_email" value="{{ business.paypal_email or '' }}"></div>
     <div class="m-field"><label>Stripe Payment Link</label><input type="url" name="stripe_link" value="{{ business.stripe_link or '' }}" placeholder="https://buy.stripe.com/..."></div>
+
+    <div class="m-section-title">Online Card Payments (Stripe)</div>
+    <input type="hidden" name="stripe_checkout_form" value="1">
+    <div class="m-field"><label><input type="checkbox" name="stripe_checkout_enabled"{% if business.stripe_checkout_enabled is not false %} checked{% endif %}> Let customers pay online by card</label></div>
+    <p style="color: var(--text-muted); font-size: 0.8rem; margin: 0 0 0.75rem;">Status: {% if stripe_ready(business) %}on{% if stripe_key_mode(business.stripe_secret_key) == 'test' %} (test mode){% endif %}{% elif business.stripe_secret_key %}switched off{% else %}not set up{% endif %}</p>
+    <div class="m-field"><label>Publishable Key</label><input type="text" name="stripe_publishable_key" value="{{ business.stripe_publishable_key or '' }}" placeholder="pk_live_..." autocomplete="off"></div>
     <div class="m-field">
-      <label>Stripe Secret Key {% if business.stripe_secret_key %}<span style="color: var(--text-muted); font-weight: normal;">(set — leave blank to keep)</span>{% endif %}</label>
-      <input type="password" name="stripe_secret_key" value="" placeholder="sk_live_...">
+      <label>Stripe Secret Key {% if business.stripe_secret_key %}<span style="color: var(--text-muted); font-weight: normal;">(saved: {{ mask_secret(business.stripe_secret_key) }} — blank keeps it)</span>{% endif %}</label>
+      <input type="password" name="stripe_secret_key" value="" placeholder="sk_live_..." autocomplete="new-password">
     </div>
     <div class="m-field">
-      <label>Stripe Webhook Secret {% if business.stripe_webhook_secret %}<span style="color: var(--text-muted); font-weight: normal;">(set — leave blank to keep)</span>{% endif %}</label>
-      <input type="password" name="stripe_webhook_secret" value="" placeholder="whsec_...">
+      <label>Stripe Webhook Secret {% if business.stripe_webhook_secret %}<span style="color: var(--text-muted); font-weight: normal;">(saved: {{ mask_secret(business.stripe_webhook_secret) }} — blank keeps it)</span>{% endif %}</label>
+      <input type="password" name="stripe_webhook_secret" value="" placeholder="whsec_..." autocomplete="new-password">
     </div>
+    {% if business.stripe_secret_key or business.stripe_webhook_secret %}
+    <div class="m-field"><label><input type="checkbox" name="clear_stripe_keys"> Remove saved secret key &amp; webhook secret</label></div>
+    {% endif %}
+    <div class="m-field"><label>Pass card fee to customer (%)</label><input type="number" step="0.01" min="0" max="20" name="stripe_card_fee_percent" value="{{ business.stripe_card_fee_percent or 0 }}"></div>
     <p style="color: var(--text-muted); font-size: 0.8rem; margin: 0 0 0.75rem;">
-      Needed for the per-invoice "Pay Now" Checkout link. Find these in your
-      <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener" style="color: var(--accent);">Stripe Dashboard</a> —
-      the webhook secret comes from the endpoint you register at <code>https://your-domain/webhooks/stripe</code>.
+      Keys are in your
+      <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener" style="color: var(--accent);">Stripe Dashboard</a>.
+      Add a webhook endpoint at <code>{{ url_for('public.stripe_webhook', _external=True) }}</code> for <code>checkout.session.completed</code>.
     </p>
+    <div class="m-field"><label>Quote deposit (%)</label><input type="number" step="1" min="0" max="100" name="deposit_percent_default" value="{{ '%g'|format(business.deposit_percent_default if business.deposit_percent_default is not none else 50) }}"></div>
+    <div class="m-field"><label>Deposit — new customers, jobs over ($)</label><input type="number" step="0.01" min="0" name="deposit_new_client_over" value="{{ '%g'|format(business.deposit_new_client_over if business.deposit_new_client_over is not none else 5) }}"></div>
+    <div class="m-field"><label>Deposit — returning customers, jobs over ($)</label><input type="number" step="0.01" min="0" name="deposit_trusted_client_over" value="{{ '%g'|format(business.deposit_trusted_client_over if business.deposit_trusted_client_over is not none else 50) }}"></div>
 
     <div class="m-section-title">Default Surcharges</div>
     <p style="color: var(--text-muted); font-size: 0.8rem; margin-top: -0.5rem;">
