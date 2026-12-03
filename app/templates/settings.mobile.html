@@ -196,6 +196,15 @@
     <div class="m-field"><label><input type="checkbox" name="auto_survey_enabled"{% if business.auto_survey_enabled %} checked{% endif %}> Send surveys automatically</label></div>
     <div class="m-field"><label>Days after completion</label><input type="number" step="1" min="0" name="auto_survey_delay_days" value="{{ business.auto_survey_delay_days if business.auto_survey_delay_days is not none else 3 }}"></div>
 
+    <div class="m-section-title">Automatic Invoice Reminders</div>
+    <p style="color: var(--text-muted); font-size: 0.8rem; margin-top: -0.5rem;">
+      Emails clients about unpaid invoices around the due date, quoting the balance owing (once per step).
+      Needs a daily cron job running <code>docker compose exec web flask send-reminders</code>.
+    </p>
+    <div class="m-field"><label><input type="checkbox" name="invoice_reminders_enabled"{% if business.invoice_reminders_enabled %} checked{% endif %}> Send invoice reminders automatically</label></div>
+    <div class="m-field"><label>Schedule (days from due date, e.g. -3, 0, +7)</label><input type="text" name="invoice_reminder_offsets" value="{{ business.invoice_reminder_offsets if business.invoice_reminder_offsets is not none else '-3, 0, +7' }}"></div>
+    <div class="m-field"><label>Extra message (optional)</label><textarea name="invoice_reminder_message" rows="3">{{ business.invoice_reminder_message or '' }}</textarea></div>
+
     <div class="m-section-title">Custom Email Templates</div>
     <p style="color: var(--text-muted); font-size: 0.8rem; margin-top: -0.5rem;">
       Optional, per email type. Leave blank to use the plain default message. Preview shows what's

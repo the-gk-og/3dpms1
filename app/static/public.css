@@ -2014,3 +2014,5 @@ form.pub-form.order-layout { gap: 1.5rem; }
 /* ==== Stripe Checkout: quote deposit ==== */
 .qa-deposit { margin: 1.25rem 0 0; padding: 1rem 1.1rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-secondary); text-align: left; }
 .qa-deposit > p:first-of-type { margin: 0 0 0.75rem; }
+/* ==== Invoice reminders: portal balance due ==== */
+.portal-amount .portal-row-sub { display: block; }

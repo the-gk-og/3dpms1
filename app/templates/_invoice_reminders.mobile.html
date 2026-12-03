@@ -1,0 +1,19 @@
+{# Automatic reminders section for invoice_detail.mobile.html (app/invoice_reminders.py). #}
+<div class="m-section-title">Automatic Reminders {% if invoice.send_reminders is not false %}<span class="m-badge m-badge-success">On</span>{% else %}<span class="m-badge">Off</span>{% endif %}</div>
+<div class="m-card">
+  {% if not business.invoice_reminders_enabled %}
+  <div class="m-card-sub" style="margin-bottom: 0.5rem;">Switched off for the business (Settings → Email).</div>
+  {% elif invoice.send_reminders is not false and not reminders_eligible %}
+  <div class="m-card-sub" style="margin-bottom: 0.5rem;">Not currently eligible (needs an unpaid, sent invoice with a due date and a client email).</div>
+  {% endif %}
+  {% for row in reminder_schedule %}
+  <div class="m-card-row" style="margin-bottom: 0.4rem;">
+    <span>{{ row.label }}<span class="m-card-sub"> · {% if row.date %}{{ row.date.strftime('%d %b') }}{% else %}no due date{% endif %}</span></span>
+    <span class="m-card-sub">{% if row.reminder %}Sent {{ row.reminder.sent_at.strftime('%d %b %Y') }}{% else %}Not sent{% endif %}</span>
+  </div>
+  {% endfor %}
+  <form method="post" action="{{ url_for('main.toggle_invoice_reminders', invoice_id=invoice.id) }}" style="margin-top: 0.5rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="m-btn m-btn-secondary m-btn-sm">{{ 'Stop reminders' if invoice.send_reminders is not false else 'Send reminders' }}</button>
+  </form>
+</div>

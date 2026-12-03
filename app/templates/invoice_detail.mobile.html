@@ -99,6 +99,8 @@
 
 {% include '_invoice_payments.mobile.html' %}
 
+{% include '_invoice_reminders.mobile.html' %}
+
 <div class="m-section-title">Line Items</div>
 {% if invoice.items %}
   {% for item in invoice.items %}

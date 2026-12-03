@@ -440,7 +440,8 @@ def overview():
     quotes = _visible_quotes(ids).order_by(Quote.created_at.desc()).all()
     invoices = _visible_invoices(ids).order_by(Invoice.created_at.desc()).all()
     jobs = _visible_jobs(ids).order_by(Job.created_at.desc()).all()
-    outstanding = sum((inv.total or 0) for inv in invoices if inv.status not in ('Paid', 'Cancelled'))
+    # Balance due, not the invoice total — deposits and part payments reduce what's owed.
+    outstanding = round(sum((inv.balance_due or 0) for inv in invoices), 2)
     return _render('portal/overview.html', orders=orders, quotes=quotes, invoices=invoices,
                    jobs=jobs, outstanding=outstanding)
 

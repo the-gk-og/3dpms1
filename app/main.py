@@ -918,9 +918,11 @@ def invoice_detail(invoice_id):
     existing_job = Job.query.filter_by(invoice_id=invoice.id).first()
     if not existing_job and invoice.quote_id:
         existing_job = Job.query.filter_by(quote_id=invoice.quote_id).first()
+    from app.invoice_reminders import schedule_for, is_eligible
     return render_template(
         'invoice_detail.html', invoice=invoice, filaments=filaments, business=business,
         versions=versions, existing_job=existing_job,
+        reminder_schedule=schedule_for(invoice, business), reminders_eligible=is_eligible(invoice),
     )
 
 
@@ -993,6 +995,20 @@ def send_invoice_reminder_route(invoice_id):
         flash(str(e))
     except Exception:
         flash('Couldn\u2019t send the reminder email. Please try again.')
+    return redirect(url_for('main.invoice_detail', invoice_id=invoice_id))
+
+
+@main_bp.route('/invoices/<int:invoice_id>/toggle-reminders', methods=['POST'])
+@login_required
+def toggle_invoice_reminders(invoice_id):
+    invoice = Invoice.query.get_or_404(invoice_id)
+    invoice.send_reminders = invoice.send_reminders is False
+    db.session.commit()
+    log_audit(
+        'invoice_reminders_toggled', target_type='invoice', target_id=invoice_id,
+        detail='enabled' if invoice.send_reminders else 'disabled',
+    )
+    flash(f'Automatic reminders {"turned on" if invoice.send_reminders else "turned off"} for {invoice.display_number}')
     return redirect(url_for('main.invoice_detail', invoice_id=invoice_id))
 
 

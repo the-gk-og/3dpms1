@@ -165,6 +165,13 @@ def run_migrations(db):
     }
     # Deposits & part payments (the payment table itself comes from db.create_all()).
     column_migrations['invoice']['deposit_percent'] = 'FLOAT DEFAULT 0'
+    # Automatic invoice reminders (the invoice_reminder table comes from db.create_all()).
+    column_migrations['invoice']['send_reminders'] = 'BOOLEAN DEFAULT 1'
+    column_migrations['business_settings'].update({
+        'invoice_reminders_enabled': 'BOOLEAN DEFAULT 0',
+        'invoice_reminder_offsets': "VARCHAR(200) DEFAULT '-3,0,7'",
+        'invoice_reminder_message': 'TEXT',
+    })
     # Accepting a quote online (public quote page).
     column_migrations['quote'].update({
         'accepted_at': 'DATETIME',
