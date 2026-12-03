@@ -1,7 +1,11 @@
 {% extends 'base.html' %}
+{% from '_sliced_import_form.html' import sliced_import_form %}
+{% from '_message_thread.html' import owner_message_thread %}
+{% from '_postage_suggestion.html' import postage_button %}
 {% from '_item_form_fields.html' import item_type_fields %}
 {% from '_payment_fields.html' import payment_surcharge_fields %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_discount_panel.html' import discount_panel %}
 {% block page_title %}{{ quote.display_number }}{% endblock %}
 {% block content %}
 <div class="layout-split-wide">
@@ -30,6 +34,12 @@
           <div class="detail-label">Subtotal</div>
           <div class="detail-value">${{ "%.2f"|format(quote.subtotal) }}</div>
         </div>
+        {% if quote.discount_code %}
+        <div>
+          <div class="detail-label">Discount ({{ quote.discount_code }})</div>
+          <div class="detail-value">&minus;${{ "%.2f"|format(quote.discount_amount) }}</div>
+        </div>
+        {% endif %}
         {% if quote.surcharge_percent %}
         <div>
           <div class="detail-label">Surcharge</div>
@@ -105,6 +115,14 @@
       {% endif %}
 
       <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
+        {% if quote.accepted_at %}
+        <div class="detail-label">Accepted Online</div>
+        <p style="margin: 0.25rem 0 0.75rem; font-size: 0.9rem;" title="IP {{ quote.accepted_ip or '—' }} · {{ quote.accepted_user_agent or '' }}">
+          <span class="badge badge-success">Accepted</span>
+          Accepted online by <strong>{{ quote.accepted_name }}</strong> on {{ quote.accepted_at.strftime('%d %b %Y, %I:%M %p') }} UTC (v{{ quote.accepted_version or '1' }})
+          {% if quote.accepted_version and quote.version and quote.accepted_version != quote.version %}<span style="color: var(--warning);"> — current version is v{{ quote.version }}</span>{% endif %}
+        </p>
+        {% endif %}
         <div class="detail-label">Signed Copy</div>
         {% if quote.signed_copy_filename %}
         <p style="margin: 0.25rem 0 0; font-size: 0.9rem;">
@@ -193,9 +211,12 @@
         </form>
       </div>
     </div>
+    {{ owner_message_thread(owner_thread(quote=quote)) }}
   </div>
 
   <div>
+    {{ discount_panel('quote', quote) }}
+
     <div class="panel">
       <h3 style="margin-top: 0;">Add Line Item</h3>
       <form method="post" action="{{ url_for('main.add_quote_item', quote_id=quote.id) }}">
@@ -203,6 +224,12 @@
         {{ item_type_fields(filaments, business) }}
         <button type="submit">Add Item</button>
       </form>
+    </div>
+    {{ postage_button(quote, url_for('shipping.add_quote_postage', quote_id=quote.id)) }}
+
+    <div class="panel" style="margin-top: 1rem;">
+      <h3 style="margin-top: 0;">Import from sliced file</h3>
+      {{ sliced_import_form(url_for('slicer_import.upload_quote', doc_id=quote.id)) }}
     </div>
 
     <div class="panel" style="margin-top: 1rem;">

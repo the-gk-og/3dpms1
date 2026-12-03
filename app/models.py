@@ -49,6 +49,12 @@ class BusinessSettings(db.Model):
     # command (run daily from an external cron) this many days after a job is completed.
     auto_survey_enabled = db.Column(db.Boolean, default=False)
     auto_survey_delay_days = db.Column(db.Integer, default=3)
+    # Automatic invoice reminders — sent by the `flask send-reminders` CLI command
+    # (run daily from an external cron). Offsets are days relative to the due date,
+    # comma-separated: negative = before, 0 = on the day, positive = after.
+    invoice_reminders_enabled = db.Column(db.Boolean, default=False)
+    invoice_reminder_offsets = db.Column(db.String(200), default='-3,0,7')
+    invoice_reminder_message = db.Column(db.Text)
     hourly_rate = db.Column(db.Float, default=0.0)
     # Payment details
     pay_id = db.Column(db.String(200))
@@ -118,6 +124,11 @@ class BusinessSettings(db.Model):
     estimate_support_pct = db.Column(db.Float, default=5.0)
     estimate_support_filament_id = db.Column(db.Integer, db.ForeignKey('filament.id'))
     estimate_per_part_fee = db.Column(db.Float, default=0.0)  # $ added per object in an estimate
+    # Accounting (see app/accounting.py). When registered, invoice totals are treated as
+    # GST-inclusive at 10% (GST = total / 11) in exports and the quarterly GST summary.
+    gst_registered = db.Column(db.Boolean, default=False)
+    # Automatic backups (see app/backup.py) — how many backup zips to keep.
+    backup_keep_count = db.Column(db.Integer, default=14)
     # Customer-facing "we've got your order" email
     order_confirmation_email_subject = db.Column(db.String(300))
     order_confirmation_email_body_html = db.Column(db.Text)
@@ -125,6 +136,23 @@ class BusinessSettings(db.Model):
     portal_enabled = db.Column(db.Boolean, default=False)
     portal_sign_in_email_subject = db.Column(db.String(300))
     portal_sign_in_email_body_html = db.Column(db.Text)
+    # Online card payments via Stripe Checkout (see app/stripe_checkout.py). The switch's
+    # NULL counts as on, so installs that already saved a secret key keep their Pay links.
+    stripe_publishable_key = db.Column(db.String(200))
+    stripe_checkout_enabled = db.Column(db.Boolean, default=True)
+    stripe_card_fee_percent = db.Column(db.Float, default=0.0)  # optional fee passed to the customer
+    # Deposit rules for quotes accepted online: new customers over $X, returning over $Y
+    deposit_percent_default = db.Column(db.Float, default=50.0)
+    deposit_new_client_over = db.Column(db.Float, default=5.0)
+    deposit_trusted_client_over = db.Column(db.Float, default=50.0)
+    # Shipping & order messages (see app/shipping.py, app/messages.py).
+    # postage_bands is a JSON list of {"max_g": float, "price": float}, lightest first.
+    postage_bands = db.Column(db.Text)
+    postage_packaging_g = db.Column(db.Float, default=150.0)
+    notify_customer_message = db.Column(db.Boolean, default=True)
+    # Weight of an empty spool (g) — subtracted from a scale reading on the spool
+    # quick-log page to get the filament left. A spool's own tare_weight_g wins.
+    empty_spool_weight_g = db.Column(db.Float, default=250.0)
 
 
 class Material(db.Model):
@@ -235,6 +263,7 @@ class FilamentSpool(db.Model):
     location = db.Column(db.String(100))
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    tare_weight_g = db.Column(db.Float)  # empty-spool weight; None = the business default
 
     @property
     def used_percent(self):
@@ -277,6 +306,16 @@ class Quote(db.Model):
     signed_copy_uploaded_at = db.Column(db.DateTime)
     notify_me = db.Column(db.Boolean, default=False)
     archived = db.Column(db.Boolean, default=False)
+    # Accepted online from the public quote page (typed name + tick box) — see public.py.
+    accepted_at = db.Column(db.DateTime)
+    accepted_name = db.Column(db.String(200))
+    accepted_ip = db.Column(db.String(64))
+    accepted_user_agent = db.Column(db.String(300))
+    accepted_version = db.Column(db.String(20))
+    # Discount code snapshot (see app/discounts.py) — applied after markup, before surcharge.
+    discount_code = db.Column(db.String(40))
+    discount_kind = db.Column(db.String(10))  # 'percent' | 'fixed'
+    discount_value = db.Column(db.Float, default=0.0)
     items = db.relationship('QuoteItem', backref='quote', lazy=True, cascade='all, delete-orphan')
 
     @property
@@ -306,6 +345,12 @@ class Quote(db.Model):
             return json.loads(self.surcharge_overrides or '{}')
         except (ValueError, TypeError):
             return {}
+
+    @property
+    def discount_amount(self):
+        """Dollar value of the discount code on this document (0 when none)."""
+        from app.discounts import document_discount_amount
+        return document_discount_amount(self)
 
     @property
     def originating_request(self):
@@ -381,6 +426,11 @@ class Invoice(db.Model):
     last_reminder_sent_at = db.Column(db.DateTime)
     archived = db.Column(db.Boolean, default=False)
     deposit_percent = db.Column(db.Float, default=0.0)  # 0 = no deposit requested (see app/payments.py)
+    send_reminders = db.Column(db.Boolean, default=True)  # automatic reminders (app/invoice_reminders.py)
+    # Discount code snapshot (see app/discounts.py) — applied after markup, before surcharge.
+    discount_code = db.Column(db.String(40))
+    discount_kind = db.Column(db.String(10))  # 'percent' | 'fixed'
+    discount_value = db.Column(db.Float, default=0.0)
     items = db.relationship('InvoiceItem', backref='invoice', lazy=True, cascade='all, delete-orphan')
 
     @property
@@ -410,6 +460,12 @@ class Invoice(db.Model):
             return json.loads(self.surcharge_overrides or '{}')
         except (ValueError, TypeError):
             return {}
+
+    @property
+    def discount_amount(self):
+        """Dollar value of the discount code on this document (0 when none)."""
+        from app.discounts import document_discount_amount
+        return document_discount_amount(self)
 
     @property
     def originating_request(self):
@@ -496,6 +552,27 @@ class Job(db.Model):
     # When the job last moved into 'Complete' (cleared if moved back out) — drives
     # the delay before the automatic feedback survey goes out.
     completed_at = db.Column(db.DateTime)
+    # Shipping (see app/shipping.py): carrier key, tracking number, date it went out,
+    # and when the customer was emailed about it (so it only goes once).
+    shipping_carrier = db.Column(db.String(30))
+    tracking_number = db.Column(db.String(100))
+    shipped_at = db.Column(db.Date)
+    shipped_notified_at = db.Column(db.DateTime)
+
+    @property
+    def carrier_label(self):
+        from app.shipping import carrier_label
+        return carrier_label(self.shipping_carrier)
+
+    @property
+    def tracking_url(self):
+        from app.shipping import tracking_url
+        return tracking_url(self.shipping_carrier, self.tracking_number)
+
+    @property
+    def has_shipping_info(self):
+        return bool(self.tracking_number or self.shipped_at
+                    or (self.shipping_carrier and self.package_status in ('Shipped', 'Delivered', 'Ready for Pickup')))
 
     @property
     def display_number(self):
@@ -549,6 +626,42 @@ class Printer(db.Model):
     notes = db.Column(db.Text)
     active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Bambu Lab LAN live status (see app/bambu.py). The access code is the printer's
+    # LAN MQTT password, so it's encrypted at rest and never echoed back in the UI.
+    bambu_enabled = db.Column(db.Boolean, default=False)
+    bambu_ip = db.Column(db.String(64))
+    bambu_serial = db.Column(db.String(64))
+    bambu_access_code = db.Column(EncryptedString)
+    # Move the printer's active job Queued -> Printing -> Post-Processing as the
+    # printer starts and finishes.
+    bambu_auto_status = db.Column(db.Boolean, default=True)
+
+    @property
+    def bambu_configured(self):
+        return bool(self.bambu_enabled and self.bambu_ip and self.bambu_serial and self.bambu_access_code)
+
+
+class PrinterStatus(db.Model):
+    """Latest live state reported by a printer over Bambu LAN MQTT (one row per
+    printer, written by app/bambu.py). updated_at is the last report received;
+    last_error is the most recent connection problem (cleared on success)."""
+    id = db.Column(db.Integer, primary_key=True)
+    printer_id = db.Column(db.Integer, db.ForeignKey('printer.id'), unique=True, nullable=False)
+    printer = db.relationship('Printer', backref=db.backref('live_status', uselist=False, cascade='all, delete-orphan'))
+    gcode_state = db.Column(db.String(20))
+    percent = db.Column(db.Integer)
+    remaining_minutes = db.Column(db.Integer)
+    layer = db.Column(db.Integer)
+    total_layers = db.Column(db.Integer)
+    file_name = db.Column(db.String(300))
+    nozzle_temp = db.Column(db.Float)
+    nozzle_target = db.Column(db.Float)
+    bed_temp = db.Column(db.Float)
+    bed_target = db.Column(db.Float)
+    chamber_temp = db.Column(db.Float)
+    last_error = db.Column(db.String(300))
+    updated_at = db.Column(db.DateTime)
+    last_attempt_at = db.Column(db.DateTime)
 
 
 class JobFile(db.Model):
@@ -600,6 +713,7 @@ class Request(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     quote_id = db.Column(db.Integer, db.ForeignKey('quote.id'))
     quote = db.relationship('Quote', foreign_keys=[quote_id])
+    discount_code = db.Column(db.String(40))  # entered on the order form; carried to the quote
 
     @property
     def display_number(self):
@@ -804,6 +918,11 @@ class PortalLoginToken(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     used_at = db.Column(db.DateTime)
     requested_ip = db.Column(db.String(64))
+    # The 6-digit code sent in the same email, as an HMAC keyed with SECRET_KEY (a bare
+    # hash of 6 digits would be trivial to reverse). Wrong guesses are counted so a
+    # code stops working after MAX_CODE_ATTEMPTS — see app/portal.py.
+    code_hash = db.Column(db.String(64))
+    code_attempts = db.Column(db.Integer, default=0, nullable=False)
 
 
 class PortalSession(db.Model):
@@ -819,3 +938,205 @@ class PortalSession(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     revoked_at = db.Column(db.DateTime)
     remember = db.Column(db.Boolean, default=False)
+
+
+# --- Website content (manual reviews, FAQ, home page wording) ----------------------
+# See app/website.py. All three are new tables, so db.create_all() adds them.
+
+class Review(db.Model):
+    """A review typed in by staff (e.g. copied from Google, Facebook or said in
+    person). Shown publicly alongside survey testimonials once published. Unlike
+    survey responses the author name is shown exactly as entered."""
+    id = db.Column(db.Integer, primary_key=True)
+    author_name = db.Column(db.String(120), nullable=False)
+    rating = db.Column(db.Integer)  # 1-5, optional
+    text = db.Column(db.Text, nullable=False)
+    source = db.Column(db.String(60))  # Google, Facebook, Etsy, In person, ... (free text)
+    review_date = db.Column(db.Date)
+    published = db.Column(db.Boolean, default=False, nullable=False)
+    featured = db.Column(db.Boolean, default=False, nullable=False)  # on the home page
+    sort_order = db.Column(db.Integer)  # None = automatic (newest first)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FaqItem(db.Model):
+    """A question and Markdown answer for the public /faq page."""
+    id = db.Column(db.Integer, primary_key=True)
+    question = db.Column(db.String(300), nullable=False)
+    answer = db.Column(db.Text, nullable=False)
+    sort_order = db.Column(db.Integer, default=0, nullable=False)
+    published = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class HomePageContent(db.Model):
+    """Single row of editable home-page wording. Blank fields fall back to the
+    built-in text in app/website.py (HOME_DEFAULTS)."""
+    id = db.Column(db.Integer, primary_key=True)
+    hero_eyebrow = db.Column(db.String(120))
+    hero_headline = db.Column(db.String(200))
+    hero_highlight = db.Column(db.String(120))
+    hero_intro = db.Column(db.Text)
+    trust_1 = db.Column(db.String(120))
+    trust_2 = db.Column(db.String(120))
+    trust_3 = db.Column(db.String(120))
+    step_1_title = db.Column(db.String(120))
+    step_1_text = db.Column(db.Text)
+    step_2_title = db.Column(db.String(120))
+    step_2_text = db.Column(db.Text)
+    step_3_title = db.Column(db.String(120))
+    step_3_text = db.Column(db.Text)
+    show_reviews = db.Column(db.Boolean, default=True, nullable=False)
+    show_faq = db.Column(db.Boolean, default=True, nullable=False)
+
+
+class InvoiceReminder(db.Model):
+    """One automatic reminder email sent for an invoice at a given schedule offset
+    (days relative to its due date). The unique constraint makes each offset send
+    at most once per invoice — see app/invoice_reminders.py."""
+    __table_args__ = (db.UniqueConstraint('invoice_id', 'offset_days', name='uq_invoice_reminder_offset'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoice.id'), nullable=False, index=True)
+    invoice = db.relationship('Invoice', backref=db.backref(
+        'reminders', lazy=True, cascade='all, delete-orphan', order_by='InvoiceReminder.sent_at'))
+    offset_days = db.Column(db.Integer, nullable=False)
+    sent_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    amount_due = db.Column(db.Float)  # balance due quoted in the email
+    email = db.Column(db.String(200))
+
+
+class DiscountCode(db.Model):
+    """A promo code customers can enter on the order form, or the owner can apply to a
+    quote/invoice. `code` is stored upper-case so matching is case-insensitive."""
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(40), unique=True, nullable=False, index=True)
+    kind = db.Column(db.String(10), default='percent')  # 'percent' | 'fixed' (AUD)
+    value = db.Column(db.Float, default=0.0)
+    min_order = db.Column(db.Float, default=0.0)  # 0 = no minimum
+    starts_on = db.Column(db.Date)
+    ends_on = db.Column(db.Date)
+    max_uses = db.Column(db.Integer)  # None/0 = unlimited
+    once_per_customer = db.Column(db.Boolean, default=False)
+    active = db.Column(db.Boolean, default=True)
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    redemptions = db.relationship('DiscountRedemption', backref='discount', lazy=True,
+                                  cascade='all, delete-orphan')
+
+    @property
+    def use_count(self):
+        return len(self.redemptions)
+
+    @property
+    def describe(self):
+        if self.kind == 'fixed':
+            return f'${self.value or 0:,.2f} off'
+        return f'{self.value or 0:g}% off'
+
+
+class DiscountRedemption(db.Model):
+    """One use of a code — recorded when a quote carrying it is accepted, or an
+    invoice carrying it is created. A quote and the invoice made from it share one row."""
+    id = db.Column(db.Integer, primary_key=True)
+    discount_id = db.Column(db.Integer, db.ForeignKey('discount_code.id'), nullable=False)
+    client_id = db.Column(db.Integer, db.ForeignKey('client.id'))
+    client = db.relationship('Client')
+    quote_id = db.Column(db.Integer, db.ForeignKey('quote.id'))
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoice.id'))
+    amount = db.Column(db.Float, default=0.0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+# --- Order message threads (see app/messages.py) -----------------------------------
+# New table, so db.create_all() adds it.
+
+class OrderMessage(db.Model):
+    """One message in the conversation between the shop and a customer about an
+    order. A thread is every message tied to any record in one pipeline (request,
+    quote, job, invoice) — each message stores whichever of those existed when it
+    was written, and app/messages.py ORs them together when reading."""
+    id = db.Column(db.Integer, primary_key=True)
+    request_id = db.Column(db.Integer, db.ForeignKey('request.id'), index=True)
+    quote_id = db.Column(db.Integer, db.ForeignKey('quote.id'), index=True)
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'), index=True)
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoice.id'), index=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('client.id'), index=True)
+    author = db.Column(db.String(20), nullable=False)  # 'owner' | 'customer'
+    author_name = db.Column(db.String(200))
+    body = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+    read_by_owner_at = db.Column(db.DateTime)
+    read_by_customer_at = db.Column(db.DateTime)
+    via = db.Column(db.String(20))  # 'portal' | 'track' | 'dashboard'
+
+    @property
+    def from_customer(self):
+        return self.author == 'customer'
+
+
+class SpoolUsage(db.Model):
+    """One manual change to a spool's remaining filament, logged from the spool's
+    quick-log page (the QR label) or by a failed print — see app/spool_log.py.
+    kind: 'usage' (grams used), 'weigh' (set from a scale reading), 'empty'
+    (marked empty) or 'failure' (wasted by a FailedPrint). grams is how much came
+    off the spool (negative if a weigh-in found more than expected)."""
+    id = db.Column(db.Integer, primary_key=True)
+    spool_id = db.Column(db.Integer, db.ForeignKey('filament_spool.id', ondelete='CASCADE'), index=True)
+    spool = db.relationship('FilamentSpool', backref=db.backref('usage_log', lazy=True, cascade='all, delete-orphan',
+                                                                order_by='SpoolUsage.created_at.desc()'))
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'))
+    job = db.relationship('Job', backref=db.backref('spool_usage', lazy=True))  # backref so deleting a job unlinks it
+    kind = db.Column(db.String(20), nullable=False, default='usage')
+    grams = db.Column(db.Float, nullable=False, default=0.0)
+    remaining_after_g = db.Column(db.Float)
+    note = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FailedPrint(db.Model):
+    """A print that failed — logged against a job and/or printer. The wasted
+    filament is taken off the spools (usage holds the JSON list of
+    {spool_id, filament_id, filament_name, grams} so deleting the entry can put it
+    back) and its cost is snapshotted at the colour's cost per kg at the time."""
+    id = db.Column(db.Integer, primary_key=True)
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'), index=True)
+    job = db.relationship('Job', backref=db.backref('failed_prints', lazy=True,
+                                                    order_by='FailedPrint.failed_at.desc()'))
+    printer_id = db.Column(db.Integer, db.ForeignKey('printer.id'), index=True)
+    printer = db.relationship('Printer', backref='failed_prints')
+    filament_id = db.Column(db.Integer, db.ForeignKey('filament.id', ondelete='SET NULL'))
+    filament = db.relationship('Filament', backref=db.backref('failed_prints', lazy=True))
+    filament_name = db.Column(db.String(150))  # kept if the colour is deleted later
+    reason = db.Column(db.String(30), nullable=False, default='other')
+    notes = db.Column(db.Text)
+    grams_wasted = db.Column(db.Float, nullable=False, default=0.0)
+    cost_per_kg = db.Column(db.Float, nullable=False, default=0.0)
+    waste_cost = db.Column(db.Float, nullable=False, default=0.0)
+    minutes_lost = db.Column(db.Integer, nullable=False, default=0)
+    usage = db.Column(db.Text)
+    failed_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def usage_list(self):
+        import json
+        try:
+            return json.loads(self.usage or '[]')
+        except (ValueError, TypeError):
+            return []
+
+    @property
+    def reason_label(self):
+        from app.failures import REASON_LABELS
+        return REASON_LABELS.get(self.reason, self.reason.title())
+
+
+class TwoFactorRecoveryCode(db.Model):
+    """One-time 2FA recovery code for a dashboard user. Only a hash is stored; the
+    plain code is shown once, right after 2FA is set up (see app/settings.py)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    code_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    used_at = db.Column(db.DateTime)

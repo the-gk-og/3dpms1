@@ -161,6 +161,14 @@
       <section class="order-section order-review-step" data-step="3" data-title="Review &amp; send">
         <h2 class="order-section-title" tabindex="-1"><span class="num">4</span> Review &amp; send</h2>
         <div class="order-review" hidden></div>
+        <div class="order-discount" data-check-url="{{ url_for('discounts.check_public') }}">
+          <label class="order-compact-label" for="discount-code">Discount code <span class="optional">(optional)</span></label>
+          <div class="order-discount-row">
+            <input type="text" id="discount-code" name="discount_code" maxlength="40" autocomplete="off" placeholder="e.g. SUMMER10">
+            <button type="button" class="pub-btn pub-btn-secondary order-discount-apply">Apply</button>
+          </div>
+          <p class="order-discount-msg" aria-live="polite"></p>
+        </div>
         {{ turnstile_widget(business) }}
         <button type="submit" class="pub-btn pub-btn-lg pub-btn-block order-submit">Submit order <i class="fa fa-arrow-right" aria-hidden="true"></i></button>
         <p class="order-terms">By submitting you agree to our <a href="{{ url_for('public.terms') }}">terms</a> and <a href="{{ url_for('public.privacy') }}">privacy policy</a>.</p>
@@ -303,6 +311,48 @@
     }
     types.forEach(function (t) { t.addEventListener('change', function () { update(true); }); });
     update(false);
+  });
+</script>
+<script>
+  /* Discount code: live check (rate-limited server side). A valid code is shown on the
+     instant estimate via window.orderDiscount; it's re-checked when the order is sent. */
+  document.addEventListener('DOMContentLoaded', function () {
+    var wrap = document.querySelector('.order-discount');
+    if (!wrap) return;
+    var input = wrap.querySelector('input'), btn = wrap.querySelector('.order-discount-apply'),
+      msg = wrap.querySelector('.order-discount-msg');
+    var csrf = (document.querySelector('input[name="csrf_token"]') || {}).value || '';
+    var lastChecked = null;
+    function set(d, text, ok) {
+      window.orderDiscount = d;
+      msg.textContent = text || '';
+      msg.className = 'order-discount-msg' + (text ? (ok ? ' is-ok' : ' is-error') : '');
+      document.dispatchEvent(new CustomEvent('order-discount-changed'));
+    }
+    function check() {
+      var code = input.value.replace(/\s+/g, '').toUpperCase();
+      if (code === lastChecked) return;
+      lastChecked = code;
+      if (!code) { set(null, ''); return; }
+      msg.textContent = 'Checking…'; msg.className = 'order-discount-msg';
+      fetch(wrap.dataset.checkUrl, { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'Accept': 'application/json' },
+        body: JSON.stringify({ code: code, email: (document.querySelector('input[name="email"]') || {}).value || '' }) })
+        .then(function (r) {
+          if (r.status === 429) throw new Error('Too many tries — wait a minute and try again.');
+          return r.json();
+        })
+        .then(function (res) {
+          if (!res.ok) { set(null, res.error || 'That code isn’t valid.', false); return; }
+          input.value = res.code;
+          set(res, '✓ ' + res.code + ' — ' + res.label +
+            (res.min_order ? ' on orders over $' + Number(res.min_order).toFixed(2) : '') + '. Applied in your quote.', true);
+        })
+        .catch(function (e) { lastChecked = null; set(null, e.message && e.message.indexOf('Too many') === 0 ? e.message : 'Couldn’t check the code right now — we’ll check it when you send your order.', false); });
+    }
+    btn.addEventListener('click', check);
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); check(); } });
+    input.addEventListener('change', check);
   });
 </script>
 {% include 'public/_order_models_script.html' %}

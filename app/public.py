@@ -6,11 +6,15 @@ import stripe
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, jsonify
 from werkzeug.utils import secure_filename
 
-from app import db, limiter
+from app import db, limiter, csrf
 from app.models import Client, Filament, Invoice, Job, Quote, Request
-from app.testimonials import public_testimonials, rating_summary
+from app.testimonials import public_testimonials, public_review_count, rating_summary
 from app.payments import (
     payment_choice_needed, checkout_amount, record_stripe_checkout, notify_part_payment,
+)
+from app.stripe_checkout import (
+    stripe_ready, card_fee_percent, quote_deposit_state, quote_deposit_amount,
+    quote_deposit_percent, deposit_invoice_for_quote,
 )
 from app.helpers import (
     get_business_settings, generate_request_number, generate_reference_number, send_plain_email,
@@ -77,8 +81,12 @@ def _save_uploaded_files(files, subdir_name):
 @public_bp.route('/')
 def home():
     business = get_business_settings()
-    return render_template('public/home.html', business=business,
-                           testimonials=public_testimonials(), rating=rating_summary())
+    from app.website import home_text, published_faq, FAQ_ON_HOME
+    home = home_text()
+    return render_template('public/home.html', business=business, home=home,
+                           testimonials=public_testimonials() if home['show_reviews'] else [],
+                           review_count=public_review_count(), rating=rating_summary(),
+                           home_faqs=published_faq(limit=FAQ_ON_HOME) if home['show_faq'] else [])
 
 
 @public_bp.route('/about')
@@ -86,7 +94,8 @@ def about():
     business = get_business_settings()
     materials = [m for m in offered_materials() if m.in_stock_colors]
     return render_template('public/about.html', business=business, materials=materials,
-                           testimonials=public_testimonials(limit=3), rating=rating_summary())
+                           testimonials=public_testimonials(limit=3), rating=rating_summary(),
+                           review_count=public_review_count())
 
 
 @public_bp.route('/terms')
@@ -161,6 +170,13 @@ def track_order():
         order = find_trackable_order(order_number, verify_method, contact_value)
         if not order:
             flash('No matching order found. Double-check your order number and details.')
+        else:
+            from app.messages import grant_track_access
+            grant_track_access(order)
+    elif request.args.get('ref'):
+        # Back from posting a message: show the order this browser already verified.
+        from app.messages import tracked_order
+        order = tracked_order(request.args.get('ref'))
 
     return render_template('public/track_order.html', business=business, order=order, searched=searched)
 
@@ -200,7 +216,7 @@ def _order_print_estimate(files, form, business):
     """
     if not business.instant_estimate_enabled:
         return None
-    from app.estimate import combined_estimate
+    from app.estimate import clamp_quantity, combined_estimate
     from app.mesh import MeshError, analyse_mesh, SUPPORTED_EXTENSIONS
 
     parts = []
@@ -224,6 +240,7 @@ def _order_print_estimate(files, form, business):
             parts.append({
                 'name': obj.name, 'file': file.filename, 'volume_cm3': obj.volume_cm3,
                 'filament_id': form.get(f'part_material_{i}_{j}', type=int) or fallback,
+                'quantity': clamp_quantity(form.get(f'part_qty_{i}_{j}')),
             })
     if not parts:
         return None
@@ -307,7 +324,20 @@ def order_form():
         if print_estimate:
             order_details['estimate'] = print_estimate
 
+        # Optional discount code (app/discounts.py): kept only if it's valid right now;
+        # the minimum order is checked once the quote is priced.
+        discount_code = None
+        entered_code = (request.form.get('discount_code') or '').strip()
+        if entered_code:
+            from app.discounts import check_code
+            dc, discount_err = check_code(entered_code, client_id=client.id, email=email)
+            if dc:
+                discount_code = dc.code
+            else:
+                order_details['discount_code_rejected'] = f'{entered_code[:40]} — {discount_err}'
+
         new_request = Request(
+            discount_code=discount_code,
             request_number=request_number,
             reference_number=generate_reference_number(),
             client_id=client.id,
@@ -336,6 +366,8 @@ def order_form():
                 summary_html_lines.append('Clean supports')
             if print_estimate:
                 summary_html_lines.append(f'Instant estimate: {describe_combined(print_estimate)}')
+            if discount_code:
+                summary_html_lines.append(f'Discount code: {discount_code}')
             context = {
                 'business_name': business.name or '', 'contact_name': name,
                 'contact_email': email, 'document_number': request_number,
@@ -430,7 +462,8 @@ def _send_order_confirmation(business, order, client, order_details):
         if custom_html:
             html_body = custom_html
         else:
-            context['estimate_lines'] = [(l['name'], l['filament'], l['grams']) for l in (est or {}).get('lines', [])]
+            context['estimate_lines'] = [((f"{l['quantity']} × " if (l.get('quantity') or 1) > 1 else '') + l['name'],
+                                          l['filament'], l['grams']) for l in (est or {}).get('lines', [])]
             if est and est.get('support'):
                 context['estimate_lines'].append(('Clean supports', est['support']['filament'], est['support']['grams']))
             html_body = default_email_html('order_confirmation', context, business)
@@ -448,7 +481,7 @@ def order_estimate_total():
     multi-material / clean-supports options. Volumes come from the browser (they
     were returned by /order/estimate) and are only used for this display — the
     estimate stored with an order is recomputed from the uploaded files."""
-    from app.estimate import combined_estimate
+    from app.estimate import clamp_quantity, combined_estimate
 
     business = get_business_settings()
     if not business.instant_estimate_enabled:
@@ -461,7 +494,8 @@ def order_estimate_total():
     for p in raw_parts[:50]:
         if isinstance(p, dict):
             parts.append({'name': p.get('name'), 'volume_cm3': p.get('volume_cm3'),
-                          'filament_id': p.get('filament_id') if isinstance(p.get('filament_id'), int) else None})
+                          'filament_id': p.get('filament_id') if isinstance(p.get('filament_id'), int) else None,
+                          'quantity': clamp_quantity(p.get('quantity', 1))})
     filaments = [f for f in Filament.query.order_by(Filament.name).all() if f.in_stock]
     support = Filament.query.get(business.estimate_support_filament_id) if business.estimate_support_filament_id else None
     return jsonify(combined_estimate(parts, filaments, business,
@@ -538,15 +572,165 @@ def upload_signed_quote(token):
         quote.notify_me = request.form.get('notify_me') == 'on'
         if quote.status in ('Draft', 'Sent'):
             quote.status = 'Accepted'
+            if quote.discount_code:
+                from app.discounts import redeem
+                redeem(quote)  # best-effort: a signed copy is accepted regardless
         db.session.commit()
         _notify_signed_quote(business, quote, stored_name, safe_name, ext)
 
-        return render_template('upload_signed_quote.html', quote=quote, business=business, uploaded=True)
+        return render_template('upload_signed_quote.html', quote=quote, business=business, uploaded=True,
+                               **_quote_page_context(quote))
 
     return render_template(
         'upload_signed_quote.html', quote=quote, business=business,
-        uploaded=bool(quote.signed_copy_filename),
+        uploaded=bool(quote.signed_copy_filename), **_quote_page_context(quote),
     )
+
+
+# --- Accepting a quote online -------------------------------------------------------
+
+def _quote_page_context(quote):
+    """Customer-safe summary for the public quote page: the same line amounts the PDF
+    shows (markup baked in unless it's meant to be visible), never internal notes,
+    costs or filament details."""
+    from app.main import _items_and_totals_for_pdf
+    from datetime import date
+    items, subtotal, markup_percent, markup_amount = _items_and_totals_for_pdf(quote)
+    total = quote.total or 0
+    from app.discounts import discount_label
+    discount_amount = quote.discount_amount
+    surcharge_amount = 0
+    if subtotal and quote.surcharge_percent:
+        surcharge_amount = round(total - subtotal - (markup_amount or 0) + discount_amount, 2)
+    return {
+        'summary_discount_amount': discount_amount,
+        'summary_discount_label': discount_label(quote),
+        'summary_items': [{'description': it['description'], 'line_total': it['line_total']} for it in items],
+        'summary_subtotal': subtotal,
+        'summary_markup_percent': markup_percent,
+        'summary_markup_amount': markup_amount,
+        'summary_surcharge_amount': surcharge_amount,
+        'past_valid_until': bool(quote.valid_until) and quote.valid_until < date.today(),
+        'can_accept_online': (not quote.accepted_at and quote.status in ('Draft', 'Sent')
+                              and not (quote.valid_until and quote.valid_until < date.today())),
+        **_quote_deposit_context(quote),
+    }
+
+
+def _quote_deposit_context(quote):
+    """'Pay deposit now' on an accepted quote (Stripe Checkout) — see app/stripe_checkout.py."""
+    business = get_business_settings()
+    state = quote_deposit_state(quote, business)
+    return {
+        'deposit_state': state,
+        'deposit_amount': quote_deposit_amount(quote, business) if state == 'due' else 0,
+        'deposit_percent': quote_deposit_percent(quote, business) if state == 'due' else 0,
+    }
+
+
+def _notify_quote_accepted(business, quote):
+    """Owner gets the usual signed-quote notification (same Settings switch), worded for
+    an online acceptance; the customer gets a short confirmation. Both best-effort."""
+    client_name = quote.client.name if quote.client else 'A client'
+    try:
+        context = {
+            'business_name': business.name or '', 'client_name': client_name,
+            'document_number': quote.client_number, 'total': f'{quote.total or 0:,.2f}',
+            'uploaded_at': quote.accepted_at.strftime('%d %B %Y, %I:%M %p UTC'),
+            'accepted_by': quote.accepted_name or '', 'version': quote.accepted_version or '',
+            'note': '',
+            'dashboard_link': url_for('main.quote_detail', quote_id=quote.id, _external=True),
+        }
+        default_subject = f'Quote accepted online — {quote.client_number} by {quote.accepted_name}'
+        subject = render_email_template(business.signed_quote_notification_email_subject, context) or default_subject
+        custom_html = render_email_template(business.signed_quote_notification_email_body_html, context, escape_html=True)
+        html_body = custom_html or default_email_html('signed_quote_notification', context, business)
+        notify_admin_new_submission(business, subject=subject, body_text=html_to_text(html_body),
+                                    html_body=html_body, event='signed_quote')
+    except Exception:
+        pass
+
+    to_email = quote.client.email if quote.client else None
+    if not to_email:
+        return
+    try:
+        context = {
+            'business_name': business.name or '', 'client_name': client_name,
+            'document_number': quote.client_number, 'total': f'{quote.total or 0:,.2f}',
+            'version': quote.accepted_version or '', 'accepted_by': quote.accepted_name or '',
+            'accepted_at': quote.accepted_at.strftime('%d %B %Y'),
+            'quote_link': url_for('public.upload_signed_quote', token=quote.upload_token, _external=True),
+        }
+        html_body = default_email_html('quote_accepted', context, business)
+        send_plain_email(business, to_email, f'Quote {quote.client_number} accepted — thank you',
+                         html_to_text(html_body), html_body=html_body)
+    except Exception:
+        pass
+
+
+@public_bp.route('/q/<token>/accept', methods=['POST'])
+@limiter.limit('10 per minute')
+def accept_quote_online(token):
+    """Accept a quote from the public quote page: typed full name + tick box. Records
+    who/when/which version; never overwrites an earlier acceptance."""
+    from datetime import date
+    quote = Quote.query.filter_by(upload_token=token).first()
+    if not quote:
+        abort(404)
+    back = redirect(url_for('public.upload_signed_quote', token=token))
+    if quote.accepted_at:
+        return back  # already accepted — the page shows the confirmation
+    if quote.valid_until and quote.valid_until < date.today():
+        flash('This quote has expired, so it can\'t be accepted online. Please get in touch and we\'ll send you an updated one.')
+        return back
+    if quote.status not in ('Draft', 'Sent'):
+        flash('This quote can no longer be accepted online. Please get in touch if you have any questions.')
+        return back
+
+    name = ' '.join((request.form.get('accepted_name') or '').split())[:200]
+    if len(name) < 2:
+        flash('Please type your full name to accept the quote.')
+        return back
+    if request.form.get('agree') != 'on':
+        flash('Please tick the box to confirm you accept the quote and the terms.')
+        return back
+
+    if quote.discount_code:
+        from app.discounts import redeem
+        discount_err = redeem(quote)
+        if discount_err:
+            db.session.rollback()
+            flash(f'The discount code on this quote ({quote.discount_code}) is no longer available: '
+                  f'{discount_err} Please get in touch and we\'ll sort out an updated quote.')
+            return back
+
+    quote.accepted_at = datetime.utcnow()
+    quote.accepted_name = name
+    quote.accepted_ip = (request.remote_addr or '')[:64]
+    quote.accepted_user_agent = (request.headers.get('User-Agent') or '')[:300]
+    quote.accepted_version = quote.version or '1'
+    quote.notify_me = request.form.get('notify_me') == 'on'
+    quote.status = 'Accepted'
+    db.session.commit()
+    _notify_quote_accepted(get_business_settings(), quote)
+    return back
+
+
+@public_bp.route('/q/<token>/pdf')
+@limiter.limit('30 per minute')
+def quote_pdf_by_token(token):
+    """The same PDF the client was emailed, reachable from the public quote page."""
+    import io
+    from flask import send_file
+    from app.main import _quote_pdf_bytes, _safe_filename_part
+    quote = Quote.query.filter_by(upload_token=token).first()
+    if not quote:
+        abort(404)
+    name = _safe_filename_part(quote.client_number)
+    if quote.version:
+        name += f'-v{_safe_filename_part(quote.version)}'
+    return send_file(io.BytesIO(_quote_pdf_bytes(quote)), mimetype='application/pdf',
+                     as_attachment=False, download_name=f'{name}.pdf')
 
 
 @public_bp.route('/feedback/<token>', methods=['GET', 'POST'])
@@ -643,7 +827,7 @@ def pay_invoice(token):
     if invoice.status == 'Paid':
         return render_template('pay_invoice.html', invoice=invoice, business=business, already_paid=True)
 
-    if not business.stripe_secret_key or not invoice.stripe_enabled:
+    if not stripe_ready(business) or not invoice.stripe_enabled or invoice.status == 'Cancelled':
         return render_template(
             'pay_invoice.html', invoice=invoice, business=business,
             error='Online payment isn\u2019t set up for this invoice yet. Please use one of the other payment methods listed on your invoice.',
@@ -652,6 +836,11 @@ def pay_invoice(token):
     # Deposits & part payments: let the client choose (or see what's already been
     # paid) before going to Stripe. Invoices with neither redirect straight away.
     option = request.args.get('option')
+    if request.args.get('cancelled'):
+        # Back from Stripe without paying: show the options again instead of bouncing
+        # straight back to a new Checkout page.
+        return render_template('pay_invoice.html', invoice=invoice, business=business,
+                               choose=True, cancelled=True)
     if option not in ('deposit', 'full') and payment_choice_needed(invoice):
         return render_template('pay_invoice.html', invoice=invoice, business=business, choose=True)
     charge, charge_kind = checkout_amount(invoice, option)
@@ -673,6 +862,8 @@ def pay_invoice(token):
     stripe_surcharge_pct = 0.0
     if len(methods) > 1:
         stripe_surcharge_pct = invoice.surcharge_map.get('Stripe', 0) or 0
+    # Business-wide "pass card fee to customer" for invoices that don't list Stripe.
+    stripe_surcharge_pct = stripe_surcharge_pct or card_fee_percent(invoice, business)
 
     line_items = [{
         'price_data': {
@@ -702,7 +893,7 @@ def pay_invoice(token):
             # The webhook records exactly this (surcharge excluded) as a Payment.
             metadata={'invoice_amount': f'{charge:.2f}', 'payment_kind': charge_kind},
             success_url=url_for('public.pay_invoice_success', token=token, _external=True),
-            cancel_url=url_for('public.pay_invoice', token=token, _external=True),
+            cancel_url=url_for('public.pay_invoice', token=token, cancelled=1, _external=True),
         )
     except stripe.error.StripeError:
         return render_template(
@@ -726,7 +917,29 @@ def pay_invoice_success(token):
     return render_template('pay_invoice.html', invoice=invoice, business=business, just_paid=True)
 
 
+@public_bp.route('/q/<token>/deposit', methods=['POST'])
+@limiter.limit('10 per minute')
+def pay_quote_deposit(token):
+    """'Pay deposit now' on an accepted quote: turns the quote into a Sent invoice with the
+    deposit set (or reuses the invoice staff already made) and hands over to the normal
+    invoice Checkout, so the webhook, part-payment bookkeeping and receipts are shared."""
+    quote = Quote.query.filter_by(upload_token=token).first()
+    if not quote:
+        abort(404)
+    back = redirect(url_for('public.upload_signed_quote', token=token))
+    business = get_business_settings()
+    state = quote_deposit_state(quote, business)
+    if state == 'paid':
+        flash('Thanks \u2014 we\u2019ve already received a payment for this quote.')
+        return back
+    if state != 'due':
+        return back
+    invoice = deposit_invoice_for_quote(quote, business)
+    return redirect(url_for('public.pay_invoice', token=invoice.pay_token, option='deposit'))
+
+
 @public_bp.route('/webhooks/stripe', methods=['POST'])
+@csrf.exempt  # Stripe can't send a CSRF token; the signature check below authenticates it
 def stripe_webhook():
     """Receives payment confirmations from Stripe. This is the only place an invoice
     is actually marked Paid \u2014 never the success-page redirect, which the client's
@@ -746,6 +959,8 @@ def stripe_webhook():
 
     if event['type'] == 'checkout.session.completed':
         session = event['data']['object']
+        if session.get('payment_status') not in (None, 'paid'):
+            return '', 200  # e.g. a delayed method still pending — nothing received yet
         token = session.get('client_reference_id')
         invoice = Invoice.query.filter_by(pay_token=token).first() if token else None
         was_paid = invoice.status == 'Paid' if invoice else True

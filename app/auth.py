@@ -1,4 +1,3 @@
-import pyotp
 from flask import Blueprint, render_template, redirect, url_for, flash, request, session
 from flask_login import login_user, logout_user, login_required, current_user
 
@@ -58,6 +57,7 @@ def login():
                 # rather than logging in yet.
                 session['pending_2fa_user_id'] = user.id
                 session['pending_2fa_remember'] = remember
+                session.pop('pending_2fa_failures', None)
                 return redirect(url_for('auth.verify_2fa'))
             login_user(user, remember=remember)
             log_audit('login_success', target_type='user', target_id=user.id)
@@ -125,6 +125,7 @@ def login_google_callback():
         # its own if 2FA is turned on — the TOTP step still has to happen.
         session['pending_2fa_user_id'] = user.id
         session['pending_2fa_remember'] = True
+        session.pop('pending_2fa_failures', None)
         return redirect(url_for('auth.verify_2fa'))
 
     login_user(user, remember=True)
@@ -205,6 +206,7 @@ def disconnect_google():
 
 @auth_bp.route('/verify-2fa', methods=['GET', 'POST'])
 @limiter.limit('10 per minute', methods=['POST'])
+@limiter.limit('30 per hour', methods=['POST'])
 def verify_2fa():
     user_id = session.get('pending_2fa_user_id')
     if not user_id:
@@ -215,16 +217,31 @@ def verify_2fa():
         return redirect(url_for('auth.login'))
 
     if request.method == 'POST':
-        code = (request.form.get('code') or '').strip().replace(' ', '')
-        totp = pyotp.TOTP(user.totp_secret)
-        if totp.verify(code, valid_window=1):
+        from app.two_factor import verify_second_factor, remaining_recovery_codes
+        method = verify_second_factor(user, request.form.get('code'))
+        if method:
             session.pop('pending_2fa_user_id', None)
+            session.pop('pending_2fa_failures', None)
             remember = session.pop('pending_2fa_remember', False)
             session.permanent = True
             login_user(user, remember=remember)
-            log_audit('login_success', target_type='user', target_id=user.id, detail='2fa')
+            log_audit('login_success', target_type='user', target_id=user.id,
+                      detail='2fa' if method == 'totp' else '2fa_recovery_code')
+            if method == 'recovery':
+                left = remaining_recovery_codes(user)
+                flash(f'Signed in with a recovery code — {left} left. '
+                      'Generate new ones under Settings → Users if you’re running low.')
             return redirect(url_for('main.index'))
         log_audit('login_2fa_failed', target_type='user', target_id=user.id)
+        # Besides the per-IP rate limit, cap guesses per password login: after 5 wrong
+        # codes the password has to be entered again.
+        failures = session.get('pending_2fa_failures', 0) + 1
+        if failures >= 5:
+            for key in ('pending_2fa_user_id', 'pending_2fa_remember', 'pending_2fa_failures'):
+                session.pop(key, None)
+            flash('Too many incorrect codes. Please sign in again.')
+            return redirect(url_for('auth.login'))
+        session['pending_2fa_failures'] = failures
         flash('Invalid code. Try again.')
     return render_template('auth/verify_2fa.html')
 

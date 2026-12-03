@@ -13,6 +13,8 @@
   </div>
   <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
     <a href="{{ url_for('filament.restock') }}" class="btn btn-secondary"><i class="fa fa-shopping-cart" aria-hidden="true"></i> Restock list{% if low_stock_count %} ({{ low_stock_count }}){% endif %}</a>
+    <a href="{{ url_for('filament.spool_labels') }}" class="btn btn-secondary" target="_blank" rel="noopener"><i class="fa fa-qrcode" aria-hidden="true"></i> Spool labels</a>
+    <a href="{{ url_for('filament.failures') }}" class="btn btn-secondary"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> Failed prints</a>
     <button type="button" class="btn" onclick="toggleForm('material-add')"><i class="fa fa-plus" aria-hidden="true"></i> Material type</button>
   </div>
 </div>
@@ -23,6 +25,13 @@
   <div class="card metric-card"><div class="metric-label"><i class="fa fa-circle-o-notch" aria-hidden="true"></i> Spools</div><div class="metric-value">{{ total_spools }}</div></div>
   <div class="card metric-card"><div class="metric-label"><i class="fa fa-cubes" aria-hidden="true"></i> Total stock</div><div class="metric-value">{{ "%.1f"|format(total_weight / 1000) }} kg</div></div>
 </div>
+
+<form method="post" action="{{ url_for('filament.set_empty_spool_weight') }}" class="spool-tare-setting">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label>Empty spool weight <input type="number" name="empty_spool_weight_g" step="1" min="0" max="5000" value="{{ '%g'|format(empty_spool_weight_g) }}"> g</label>
+  <button type="submit" class="btn-sm btn-secondary">Save</button>
+  <span>Subtracted from a scale reading on a spool's quick-log page (QR label).</span>
+</form>
 
 {# ---- Add a material type (from a template) ---- #}
 <div id="material-add" class="panel collapsible-panel{% if not materials %} open{% endif %}">
@@ -72,6 +81,12 @@
     <div class="mat-actions">
       <button type="button" class="btn-sm" onclick="toggleForm('color-add-{{ m.id }}')"><i class="fa fa-plus" aria-hidden="true"></i> Colour</button>
       <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('material-edit-{{ m.id }}')">Edit</button>
+      {% set n_spools = m.colors|sum(attribute='total_spools') %}
+      {% set what = m.display_name ~ (' and its ' ~ m.colors|length ~ ' colour' ~ ('s' if m.colors|length != 1 else '') ~ ' (' ~ n_spools ~ ' spool' ~ ('s' if n_spools != 1 else '') ~ ')' if m.colors else '') %}
+      <form method="post" action="{{ url_for('filament.delete_material', material_id=m.id) }}" class="mat-delete" onsubmit='return confirm({{ ("Delete " ~ what ~ "? This can\u2019t be undone. Quotes and invoices that used these colours keep their prices.")|tojson }})'>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-sm btn-secondary mat-delete-btn" aria-label="Delete {{ m.display_name }}"><i class="fa fa-trash-o" aria-hidden="true"></i> Delete</button>
+      </form>
     </div>
   </header>
   <div class="mat-meta">
@@ -100,12 +115,6 @@
         <button type="submit" class="btn-sm">Save material</button>
       </div>
     </form>
-    {% if not m.colors %}
-    <form method="post" action="{{ url_for('filament.delete_material', material_id=m.id) }}" onsubmit='return confirm({{ ("Delete " ~ m.display_name ~ "?")|tojson }})' style="margin-top: 0.5rem;">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn-sm btn-danger">Delete material type</button>
-    </form>
-    {% endif %}
   </div>
 
   <div id="color-add-{{ m.id }}" class="collapsible-form">
@@ -159,6 +168,8 @@
               <div class="spool-bar"><div class="spool-bar-fill" style="width: {{ 100 - spool.used_percent }}%;"></div></div>
             </div>
             <div class="item-actions" style="margin: 0;">
+              <a href="{{ url_for('filament.spool_log', spool_id=spool.id) }}" class="btn-sm btn-secondary" title="Quick log: usage, weigh-in, mark empty">Log</a>
+              <a href="{{ url_for('filament.spool_label', spool_id=spool.id) }}" class="btn-sm btn-secondary" target="_blank" rel="noopener" title="Print a QR label for this spool">Label</a>
               <button type="button" class="btn-sm btn-secondary" onclick="toggleForm('spool-edit-{{ spool.id }}')">Edit</button>
               <form method="post" action="{{ url_for('filament.delete_spool', spool_id=spool.id) }}" style="display:inline;" onsubmit="return confirm('Remove this spool?')">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

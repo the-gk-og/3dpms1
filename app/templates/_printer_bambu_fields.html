@@ -1,0 +1,18 @@
+{# Bambu Lab live-status settings inside the printer edit form (desktop + mobile).
+   The access code is never rendered back — blank keeps the saved one. #}
+<input type="hidden" name="bambu_form" value="1">
+<fieldset class="printer-bambu-fields{% if mobile %} m-card-sub{% endif %}">
+  <legend>Bambu Lab live status</legend>
+  <label class="checkbox-item checkbox-plain"><input type="checkbox" name="bambu_enabled" value="1"{% if printer.bambu_enabled %} checked{% endif %}> Show live status (LAN)</label>
+  {% if mobile %}
+  <div class="m-field"><label>IP address</label><input type="text" name="bambu_ip" value="{{ printer.bambu_ip or '' }}" placeholder="192.168.1.50" inputmode="decimal" autocomplete="off"></div>
+  <div class="m-field"><label>Serial number</label><input type="text" name="bambu_serial" value="{{ printer.bambu_serial or '' }}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+  <div class="m-field"><label>LAN access code</label><input type="password" name="bambu_access_code" value="" placeholder="{{ '•••••••• saved — leave blank to keep' if printer.bambu_access_code else 'From the printer: Settings > Network' }}" autocomplete="new-password"></div>
+  {% else %}
+  <label>IP address<input type="text" name="bambu_ip" value="{{ printer.bambu_ip or '' }}" placeholder="192.168.1.50" inputmode="decimal" autocomplete="off"></label>
+  <label>Serial number<input type="text" name="bambu_serial" value="{{ printer.bambu_serial or '' }}" autocomplete="off" spellcheck="false"></label>
+  <label>LAN access code<input type="password" name="bambu_access_code" value="" placeholder="{{ '•••••••• saved — leave blank to keep' if printer.bambu_access_code else 'From the printer: Settings > Network' }}" autocomplete="new-password"></label>
+  {% endif %}
+  {% if printer.bambu_access_code %}<label class="checkbox-item checkbox-plain"><input type="checkbox" name="bambu_clear_code" value="1"> Forget the saved access code</label>{% endif %}
+  <label class="checkbox-item checkbox-plain"><input type="checkbox" name="bambu_auto_status" value="1"{% if printer.bambu_auto_status is none or printer.bambu_auto_status %} checked{% endif %}> Move jobs automatically (Queued → Printing when a print starts, → Post-Processing when it finishes)</label>
+</fieldset>

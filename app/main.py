@@ -30,6 +30,8 @@ from app.inventory import (
     deduct_filament_for_job, restore_filament_for_job, describe_deduction, low_stock_filaments,
 )
 from app.job_schedule import parse_due_date, due_soon_jobs, assign_to_printer
+from app.stripe_checkout import stripe_ready
+from app import discounts as discount_codes
 
 main_bp = Blueprint('main', __name__, url_prefix='/dash')
 
@@ -166,12 +168,18 @@ def _quote_pdf_bytes(quote):
         surcharge_percent=quote.surcharge_percent or 0,
         markup_percent=markup_percent,
         markup_amount=markup_amount,
+        discount_label=discount_codes.discount_label(quote),
+        discount_amount=quote.discount_amount,
         surcharge_notes=_surcharge_notes(quote),
         notes=quote.notes or '',
         logo_path=logo_path,
         valid_until=quote.valid_until,
         payment_terms_font_size=business.payment_terms_font_size or 9,
         tos_font_size=business.tos_font_size or 8,
+        accepted_line=(
+            f'Accepted online by {quote.accepted_name}, {quote.accepted_at.strftime("%d %B %Y")}'
+            + (f' (v{quote.accepted_version})' if quote.accepted_version and quote.accepted_version != (quote.version or '1') else '')
+        ) if quote.accepted_at else '',
     )
 
 
@@ -188,7 +196,7 @@ def _invoice_pdf_bytes(invoice):
         logo_path = current_app.root_path + '/static/uploads/' + business.logo_path
 
     payment_details = build_payment_details(business)
-    if business.stripe_secret_key and invoice.stripe_enabled and invoice.status != 'Paid' and invoice.pay_token:
+    if stripe_ready(business) and invoice.stripe_enabled and invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token:
         pay_url = url_for('public.pay_invoice', token=invoice.pay_token, _external=True)
         payment_details.append(f'Pay online now: {pay_url}')
 
@@ -208,6 +216,8 @@ def _invoice_pdf_bytes(invoice):
         surcharge_percent=invoice.surcharge_percent or 0,
         markup_percent=markup_percent,
         markup_amount=markup_amount,
+        discount_label=discount_codes.discount_label(invoice),
+        discount_amount=invoice.discount_amount,
         surcharge_notes=_surcharge_notes(invoice),
         notes=invoice.notes or '',
         logo_path=logo_path,
@@ -245,7 +255,7 @@ def send_invoice_reminder(invoice, business=None):
         'due_date': invoice.due_date.strftime('%d %B %Y') if invoice.due_date else '',
         'days_overdue': str(max(days_overdue, 0)),
     }
-    if business.stripe_secret_key and invoice.stripe_enabled and invoice.status != 'Paid' and invoice.pay_token:
+    if stripe_ready(business) and invoice.stripe_enabled and invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token:
         context['pay_link'] = url_for('public.pay_invoice', token=invoice.pay_token, _external=True)
 
     subject = render_email_template(business.overdue_reminder_email_subject, context) or default_subject
@@ -462,6 +472,7 @@ def edit_quote(quote_id):
     business = get_business_settings()
     # notes/internal_notes are edited via the standalone note editor
     # (main.edit_note / main.save_note) now, not this form.
+    previous_status = quote.status
     quote.status = request.form.get('status', quote.status)
     quote.digital_signature_enabled = request.form.get('digital_signature_enabled') == 'on'
     quote.markup_percent = float(request.form.get('markup_percent', 0) or 0)
@@ -477,6 +488,10 @@ def edit_quote(quote_id):
     quote.surcharge_percent = effective_surcharge
 
     recalculate_quote_total(quote)
+    if quote.discount_code and quote.status == 'Accepted' and previous_status != 'Accepted':
+        discount_err = discount_codes.redeem(quote)
+        if discount_err:
+            flash(f'Heads up: discount code {quote.discount_code} wasn\'t counted as used — {discount_err}')
     db.session.commit()
     flash('Quote updated')
     return redirect(url_for('main.quote_detail', quote_id=quote.id))
@@ -513,6 +528,7 @@ def set_quote_version(quote_id):
 def delete_quote(quote_id):
     quote = Quote.query.get_or_404(quote_id)
     quote_number = quote.display_number
+    discount_codes.release(quote)
     db.session.delete(quote)
     db.session.commit()
     log_audit('quote_deleted', target_type='quote', target_id=quote_id, detail=quote_number)
@@ -710,6 +726,13 @@ def convert_quote_to_invoice(quote_id):
     copy_quote_items_to_invoice(quote, invoice)
     db.session.add(invoice)
     quote.status = 'Invoiced'
+    if invoice.discount_code:
+        db.session.flush()
+        discount_err = discount_codes.redeem(invoice)
+        if discount_err:
+            flash(f'Discount code {invoice.discount_code} left off the invoice: {discount_err}')
+            discount_codes.clear_from_document(invoice)
+            recalculate_invoice_total(invoice)
     db.session.commit()
     if not quote.reference_number:
         quote.reference_number = invoice.reference_number
@@ -913,9 +936,11 @@ def invoice_detail(invoice_id):
     existing_job = Job.query.filter_by(invoice_id=invoice.id).first()
     if not existing_job and invoice.quote_id:
         existing_job = Job.query.filter_by(quote_id=invoice.quote_id).first()
+    from app.invoice_reminders import schedule_for, is_eligible
     return render_template(
         'invoice_detail.html', invoice=invoice, filaments=filaments, business=business,
         versions=versions, existing_job=existing_job,
+        reminder_schedule=schedule_for(invoice, business), reminders_eligible=is_eligible(invoice),
     )
 
 
@@ -957,6 +982,7 @@ def edit_invoice(invoice_id):
 def delete_invoice(invoice_id):
     invoice = Invoice.query.get_or_404(invoice_id)
     invoice_number = invoice.display_number
+    discount_codes.release(invoice)
     db.session.delete(invoice)
     db.session.commit()
     log_audit('invoice_deleted', target_type='invoice', target_id=invoice_id, detail=invoice_number)
@@ -988,6 +1014,20 @@ def send_invoice_reminder_route(invoice_id):
         flash(str(e))
     except Exception:
         flash('Couldn\u2019t send the reminder email. Please try again.')
+    return redirect(url_for('main.invoice_detail', invoice_id=invoice_id))
+
+
+@main_bp.route('/invoices/<int:invoice_id>/toggle-reminders', methods=['POST'])
+@login_required
+def toggle_invoice_reminders(invoice_id):
+    invoice = Invoice.query.get_or_404(invoice_id)
+    invoice.send_reminders = invoice.send_reminders is False
+    db.session.commit()
+    log_audit(
+        'invoice_reminders_toggled', target_type='invoice', target_id=invoice_id,
+        detail='enabled' if invoice.send_reminders else 'disabled',
+    )
+    flash(f'Automatic reminders {"turned on" if invoice.send_reminders else "turned off"} for {invoice.display_number}')
     return redirect(url_for('main.invoice_detail', invoice_id=invoice_id))
 
 
@@ -1142,7 +1182,7 @@ def generate_invoice_email(invoice_id):
             'due_date': invoice.due_date.strftime('%d %B %Y') if invoice.due_date else '',
             'version': invoice.version or '1',
         }
-        if business.stripe_secret_key and invoice.stripe_enabled and invoice.status != 'Paid' and invoice.pay_token:
+        if stripe_ready(business) and invoice.stripe_enabled and invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token:
             context['pay_link'] = url_for('public.pay_invoice', token=invoice.pay_token, _external=True)
         if invoice.version and invoice.version != '1':
             default_subject = f'{default_subject} (v{invoice.version})'
@@ -1298,6 +1338,10 @@ def edit_job(job_id):
         flash('Job updated')
     if filament_note:
         flash(filament_note)
+    if job.package_status == 'Shipped' and job.tracking_number:
+        # Shipping details saved earlier, package only now marked Shipped.
+        from app.shipping import notify_shipped_with_flash
+        notify_shipped_with_flash(job, get_business_settings())
     return redirect(url_for('main.jobs'))
 
 
@@ -1673,6 +1717,9 @@ def convert_request_to_quote(request_id):
         notify_me=req.notify_me,
         upload_token=generate_upload_token(),
     )
+    discount_err = discount_codes.carry_from_request(req, quote)
+    if discount_err:
+        flash(discount_err)
     db.session.add(quote)
     db.session.commit()
 

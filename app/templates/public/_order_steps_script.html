@@ -158,7 +158,9 @@ document.addEventListener('DOMContentLoaded', function () {
         var parts = Array.prototype.map.call(assigned, function (s) {
           var row = s.closest('.pub-model-object');
           var name = row ? row.querySelector('.pub-model-object-name').firstChild.textContent : 'Part';
-          return name + ': ' + (s.value ? s.selectedOptions[0].text : 'your choice');
+          var q = row && row.querySelector('.pub-model-qty input');
+          var n = q ? Math.min(500, Math.max(1, parseInt(q.value, 10) || 1)) : 1;
+          return (n > 1 ? n + ' × ' : '') + name + ': ' + (s.value ? s.selectedOptions[0].text : 'your choice');
         });
         modelRows.push(['Materials', parts.join(' · ')]);
       }

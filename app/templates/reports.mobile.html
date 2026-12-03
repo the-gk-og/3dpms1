@@ -104,7 +104,31 @@
 {% endfor %}
 {% endif %}
 
+{% if failures %}{% set ft = failures.totals %}
+<div class="m-section-title">Failed prints</div>
+<div class="m-stats-grid">
+  <div class="m-stat-tile"><div class="m-stat-label">Failure rate</div><div class="m-stat-value">{{ '%.1f%%'|format(ft.rate) if ft.rate is not none else '—' }}</div></div>
+  <div class="m-stat-tile"><div class="m-stat-label">Waste cost</div><div class="m-stat-value">${{ '{:,.2f}'.format(ft.cost) }}</div></div>
+  <div class="m-stat-tile"><div class="m-stat-label">Wasted</div><div class="m-stat-value">{{ '{:,.0f}'.format(ft.grams) }}g</div></div>
+  <div class="m-stat-tile"><div class="m-stat-label">Time lost</div><div class="m-stat-value">{{ ft.minutes // 60 }}h {{ '%02d'|format(ft.minutes % 60) }}m</div></div>
+</div>
+{% if failures.by_reason %}
+<div class="m-card">
+  {% for r in failures.by_reason %}
+  <div class="m-card-row"><span>{{ r.label }} · {{ r.count }}</span><span>${{ '%.2f'|format(r.cost) }}</span></div>
+  {% endfor %}
+</div>
+<div class="m-card">
+  {% for p in failures.by_printer %}
+  <div class="m-card-row"><span>{{ p.name }} · {{ p.count }}/{{ p.count + p.completed }}</span><span>{{ '%.1f%%'|format(p.rate) if p.rate is not none else '—' }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+<a href="{{ url_for('filament.failures') }}" class="m-btn m-btn-secondary" style="margin-top: 0.5rem;">Log a failed print</a>
+{% endif %}
+
 <a href="{{ url_for('reports.export_csv', period=period) }}" class="m-btn m-btn-secondary" style="margin-top: 1rem;">Export CSV</a>
+<a href="{{ url_for('accounting.index') }}" class="m-btn m-btn-secondary" style="margin-top: 0.5rem;">Accounting &amp; GST</a>
 
 <p class="m-rpt-footnote">
   Material cost = filament grams × cost per kg (actual grams once a job's filament is deducted, otherwise

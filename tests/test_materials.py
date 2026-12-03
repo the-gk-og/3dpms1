@@ -122,7 +122,37 @@ def test_add_colour_with_its_own_price_and_spool(app, staff):
         assert c.total_remaining_g == 750 and c.name == 'PETG Translucent Orange'
 
 
-def test_material_with_colours_cannot_be_deleted(app, staff):
+def test_deleting_a_material_removes_its_colours_and_spools_safely(app, staff):
+    from app.models import Client, Quote, QuoteItem
+    with app.app_context():
+        m = Material(name='ABS')
+        keep = Material(name='PLA')
+        db.session.add_all([m, keep])
+        db.session.flush()
+        red = Filament(name='ABS Red', color='Red', material_id=m.id)
+        other = Filament(name='PLA Black', color='Black', material_id=keep.id)
+        db.session.add_all([red, other])
+        db.session.flush()
+        _spool(red)
+        q = Quote(quote_number='Q-1')
+        db.session.add(q)
+        db.session.flush()
+        db.session.add(QuoteItem(quote_id=q.id, description='Bracket', filament_id=red.id, weight_g=50, unit_price=12.5))
+        BusinessSettings.query.first().estimate_support_filament_id = red.id
+        db.session.commit()
+        mid, rid, oid = m.id, red.id, other.id
+    r = staff.post(f'/dash/filament/materials/{mid}/delete', follow_redirects=True)
+    assert b'ABS (1 colour) deleted' in r.data
+    with app.app_context():
+        assert Material.query.get(mid) is None and Filament.query.get(rid) is None
+        assert FilamentSpool.query.filter_by(filament_id=rid).count() == 0
+        item = QuoteItem.query.one()
+        assert item.filament_id is None and item.unit_price == 12.5 and item.description == 'Bracket'
+        assert BusinessSettings.query.first().estimate_support_filament_id is None
+        assert Filament.query.get(oid) is not None  # other materials untouched
+
+
+def test_delete_buttons_on_desktop_and_phone(app, staff):
     with app.app_context():
         m = Material(name='ABS')
         db.session.add(m)
@@ -130,9 +160,10 @@ def test_material_with_colours_cannot_be_deleted(app, staff):
         db.session.add(Filament(name='ABS Red', color='Red', material_id=m.id))
         db.session.commit()
         mid = m.id
-    staff.post(f'/dash/filament/materials/{mid}/delete')
-    with app.app_context():
-        assert Material.query.get(mid) is not None
+    desk = staff.get('/dash/filament/').get_data(as_text=True)
+    assert f'/dash/filament/materials/{mid}/delete' in desk and 'and its 1 colour' in desk
+    phone = staff.get('/dash/filament/?mobile=1').get_data(as_text=True)
+    assert f'/dash/filament/materials/{mid}/delete' in phone and 'Delete colour' in phone
 
 
 def test_inventory_page_lists_materials_and_colours(app, staff):

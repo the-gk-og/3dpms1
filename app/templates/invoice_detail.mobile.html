@@ -1,7 +1,11 @@
 {% extends 'base.mobile.html' %}
+{% from '_sliced_import_form.html' import sliced_import_form %}
+{% from '_message_thread.html' import owner_message_thread %}
+{% from '_postage_suggestion.html' import postage_button %}
 {% from '_item_form_fields.mobile.html' import item_type_fields_mobile %}
 {% from '_payment_fields.mobile.html' import payment_surcharge_fields_mobile %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_discount_panel.html' import discount_panel %}
 {% block page_title %}{{ invoice.display_number }}{% endblock %}
 {% block content %}
 
@@ -29,6 +33,12 @@
     <span class="m-card-sub">Subtotal</span>
     <span>${{ "%.2f"|format(invoice.subtotal) }}</span>
   </div>
+  {% if invoice.discount_code %}
+  <div class="m-card-row" style="margin-bottom: 0.5rem;">
+    <span class="m-card-sub">Discount ({{ invoice.discount_code }})</span>
+    <span>&minus;${{ "%.2f"|format(invoice.discount_amount) }}</span>
+  </div>
+  {% endif %}
   {% if invoice.surcharge_percent %}
   <div class="m-card-row" style="margin-bottom: 0.5rem;">
     <span class="m-card-sub">Surcharge</span>
@@ -73,8 +83,8 @@
 
   <hr class="m-divider">
   <div class="m-card-sub" style="margin-bottom: 0.3rem;">Pay with Stripe</div>
-  {% if not business.stripe_secret_key %}
-  <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Stripe isn\u2019t configured for this site yet.</p>
+  {% if not stripe_ready(business) %}
+  <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Online card payments are off or not set up.</p>
   {% elif invoice.status == 'Paid' %}
   <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">This invoice is already paid.</p>
   {% else %}
@@ -97,6 +107,8 @@
 </div>
 
 {% include '_invoice_payments.mobile.html' %}
+
+{% include '_invoice_reminders.mobile.html' %}
 
 <div class="m-section-title">Line Items</div>
 {% if invoice.items %}
@@ -130,6 +142,9 @@
 <div class="m-empty">No line items yet.</div>
 {% endif %}
 
+<div class="m-section-title">Discount</div>
+{{ discount_panel('invoice', invoice, mobile=True) }}
+
 <div class="m-section-title">Add Line Item</div>
 <div class="m-card">
   <form method="post" action="{{ url_for('main.add_invoice_item', invoice_id=invoice.id) }}">
@@ -137,6 +152,12 @@
     {{ item_type_fields_mobile(filaments, business) }}
     <button type="submit" class="m-btn m-btn-primary">Add Item</button>
   </form>
+</div>
+{{ postage_button(invoice, url_for('shipping.add_invoice_postage', invoice_id=invoice.id), mobile=True) }}
+
+<div class="m-section-title">Import from sliced file</div>
+<div class="m-card">
+  {{ sliced_import_form(url_for('slicer_import.upload_invoice', doc_id=invoice.id), mobile=True) }}
 </div>
 
 <div class="m-section-title">Edit Invoice</div>
@@ -231,6 +252,9 @@
     </form>
   </div>
 </div>
+
+<div class="m-section-title">Messages</div>
+{{ owner_message_thread(owner_thread(invoice=invoice), mobile=True) }}
 {% endblock %}
 
 {% block scripts %}

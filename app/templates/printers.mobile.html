@@ -8,6 +8,16 @@
   <span>{{ printer.name if printer else 'Unassigned' }}</span>
   <span style="font-weight: 400; font-size: 0.78rem;">{{ '%g'|format(col.total_hours) }}h{% if col.finish_at %} · done ~{{ col.finish_at.strftime('%a %H:%M') }}{% endif %}</span>
 </div>
+{% if printer and printer.bambu_enabled %}
+{% set live = printer_live(printer) %}
+<div class="m-card printer-live-slot" data-live-printer="{{ printer.id }}">{% include '_printer_live.html' %}</div>
+{% if printer.bambu_configured %}
+<form method="post" action="{{ url_for('printers.refresh_live', printer_id=printer.id) }}" style="margin: -0.4rem 0 0.5rem;">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" class="m-link-btn" style="font-size: 0.8rem;">Refresh live status</button>
+</form>
+{% endif %}
+{% endif %}
 {% if printer %}
 <button type="button" class="m-link-btn" style="font-size: 0.8rem; margin: -0.4rem 0 0.5rem;" onclick="toggleForm('printer-edit-{{ printer.id }}')">Edit {{ printer.name }}</button>
 <div id="printer-edit-{{ printer.id }}" class="collapsible-form m-card">
@@ -16,6 +26,7 @@
     <div class="m-field"><label>Name</label><input type="text" name="name" value="{{ printer.name }}" required></div>
     <div class="m-field"><label>Model</label><input type="text" name="model" value="{{ printer.model or '' }}"></div>
     <div class="m-field"><label>Notes</label><input type="text" name="notes" value="{{ printer.notes or '' }}"></div>
+    {% set mobile = true %}{% include '_printer_bambu_fields.html' %}
     <button type="submit" class="m-btn m-btn-primary">Save</button>
   </form>
   <form method="post" action="{{ url_for('printers.deactivate_printer', printer_id=printer.id) }}" onsubmit="return confirm('Deactivate {{ printer.name }}? Its queued jobs move to Unassigned.')" style="margin-top: 0.5rem;">
@@ -100,4 +111,5 @@
 <script>
 function toggleForm(id) { document.getElementById(id).classList.toggle('open'); }
 </script>
+{% include '_printer_live_script.html' %}
 {% endblock %}

@@ -1,5 +1,6 @@
 {% extends 'public/public_base.html' %}
 {% from '_turnstile.html' import turnstile_widget, turnstile_script %}
+{% from 'public/_order_extras.html' import shipments_block, message_thread %}
 {% block title %}Track Your Order — {{ business.name or '3D Printing' }}{% endblock %}
 {% block head %}{{ turnstile_script(business) }}{% endblock %}
 {% block main_class %} narrow{% endblock %}
@@ -56,11 +57,20 @@
       {% endfor %}
     </ol>
     {% endif %}
+    {% set live = order.live_progress %}
+    {% if live %}
+    <div class="pub-track-live"><i class="fa fa-print" aria-hidden="true"></i> {{ live }}</div>
+    {% if order.live_percent is not none %}<div class="pub-track-live-bar" role="progressbar" aria-label="Print progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ order.live_percent }}"><span style="width: {{ order.live_percent }}%;"></span></div>{% endif %}
+    {% endif %}
     <div class="pub-track-meta">
       <i class="fa fa-calendar-o" aria-hidden="true"></i>
       Placed {{ order.created_at.strftime('%d %B %Y') if order.created_at else '—' }}
     </div>
   </div>
+  {{ shipments_block(order.jobs if order.source is defined and order.source else []) }}
+  {% if order.source is defined and order.source %}
+  {{ message_thread(customer_thread(tracked=order), url_for('messages.track_post'), business, with_turnstile=True) }}
+  {% endif %}
   {% elif searched %}
   <p style="color: var(--text-muted); font-size: 0.875rem; margin: 1.25rem 0 0; text-align: center;">
     Still stuck? <a href="{{ url_for('public.contact') }}">Get in touch</a> and we'll help you find it.

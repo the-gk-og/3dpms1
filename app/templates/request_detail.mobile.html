@@ -1,5 +1,6 @@
 {% extends 'base.mobile.html' %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_message_thread.html' import owner_message_thread %}
 {% block page_title %}{{ req.display_number }}{% endblock %}
 {% block content %}
 
@@ -38,6 +39,12 @@
     <span class="m-card-sub">Type</span>
     <span style="font-size: 0.85rem;">{{ 'Needs design' if req.model_source == 'need_design' else 'Has model' }}</span>
   </div>
+  {% if req.discount_code or req.order_data.discount_code_rejected %}
+  <div class="m-card-row">
+    <span class="m-card-sub">Discount code</span>
+    <span style="font-size: 0.85rem;">{% if req.discount_code %}🏷️ {{ req.discount_code }}{% else %}Not accepted: {{ req.order_data.discount_code_rejected }}{% endif %}</span>
+  </div>
+  {% endif %}
   {% if req.notify_me %}
   <hr class="m-divider">
   <span style="font-size: 0.85rem;">🔔 Customer wants an email when complete</span>
@@ -149,4 +156,7 @@
     <button type="submit" class="m-btn m-btn-secondary">Save Notes</button>
   </form>
 </div>
+
+<div class="m-section-title">Messages</div>
+{{ owner_message_thread(owner_thread(request=req), mobile=True) }}
 {% endblock %}

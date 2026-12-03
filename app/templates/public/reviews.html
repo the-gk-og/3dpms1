@@ -1,0 +1,33 @@
+{% extends 'public/public_base.html' %}
+{% from 'public/_review_card.html' import review_card, rating_line %}
+{% block title %}Reviews — {{ business.name or '3D Printing' }}{% endblock %}
+{% block content %}
+<section class="about-hero">
+  <div class="pub-eyebrow">Reviews</div>
+  <h1>What customers say</h1>
+  {% if rating %}{{ rating_line(rating) }}{% endif %}
+</section>
+
+{% if reviews %}
+<div class="pub-testimonials pub-reviews-list">
+  {% for r in reviews %}{{ review_card(r) }}{% endfor %}
+</div>
+{% if pages > 1 %}
+<nav class="pub-pager" aria-label="Review pages">
+  {% if page > 1 %}<a href="{{ url_for('website.public_reviews', page=page - 1) }}" class="pub-btn pub-btn-secondary" rel="prev"><i class="fa fa-arrow-left" aria-hidden="true"></i> Newer</a>{% else %}<span></span>{% endif %}
+  <span class="pub-pager-status">Page {{ page }} of {{ pages }}</span>
+  {% if page < pages %}<a href="{{ url_for('website.public_reviews', page=page + 1) }}" class="pub-btn pub-btn-secondary" rel="next">Older <i class="fa fa-arrow-right" aria-hidden="true"></i></a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="pub-panel pub-empty">No reviews yet.</div>
+{% endif %}
+
+<div class="pub-cta">
+  <div>
+    <h3>Ready to start your own?</h3>
+    <p>Tell us what you need and we'll send a quote before anything prints.</p>
+  </div>
+  <a href="{{ url_for('public.order_form') }}" class="pub-btn">Start an order <i class="fa fa-arrow-right" aria-hidden="true"></i></a>
+</div>
+{% endblock %}

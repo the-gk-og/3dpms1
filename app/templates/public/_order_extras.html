@@ -1,0 +1,52 @@
+{# Shipping details and the message thread, shared by the public /track page and the
+   customer portal order page (see app/shipping.py, app/messages.py). #}
+{% macro shipments_block(jobs) %}
+{% set shipped = jobs|selectattr('has_shipping_info')|list %}
+{% if shipped %}
+<section class="portal-section order-shipping">
+  <h2><i class="fa fa-truck" aria-hidden="true"></i> Shipping</h2>
+  {% for job in shipped %}
+  <div class="order-shipment">
+    <div>
+      {% if shipped|length > 1 %}<strong>{{ job.title }}</strong><br>{% endif %}
+      {% if job.package_status == 'Ready for Pickup' or job.shipping_carrier == 'pickup' %}
+        Ready for pickup
+      {% else %}
+        {{ job.package_status if job.package_status in ('Shipped', 'Delivered') else 'Shipping' }}{% if job.carrier_label %} with {{ job.carrier_label }}{% endif %}{% if job.shipped_at %} on {{ job.shipped_at.strftime('%d %B %Y') }}{% endif %}
+      {% endif %}
+      {% if job.tracking_number %}<div class="order-tracking-no">Tracking number: <strong>{{ job.tracking_number }}</strong></div>{% endif %}
+    </div>
+    {% if job.tracking_url %}
+    <a href="{{ job.tracking_url }}" class="pub-btn pub-btn-secondary portal-btn-sm" target="_blank" rel="noopener noreferrer"><i class="fa fa-external-link" aria-hidden="true"></i> Track parcel</a>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro message_thread(thread, action_url, business, with_turnstile=False) %}
+{% if thread %}
+<section class="portal-section order-messages" id="messages">
+  <h2><i class="fa fa-comments-o" aria-hidden="true"></i> Messages</h2>
+  {% if thread.messages %}
+  <div class="order-msg-thread">
+    {% for m in thread.messages %}
+    <div class="order-msg {{ 'mine' if m.from_customer else 'theirs' }}">
+      <div class="order-msg-meta">{{ 'You' if m.from_customer else (business.name or 'Us') }} · {{ m.created_at.strftime('%d %b %Y, %H:%M') }} UTC</div>
+      <div class="order-msg-body">{{ m.body }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="portal-fine">Questions about this order? Send us a message here and we'll reply on this page{% if thread.pipeline.client and thread.pipeline.client.email %} and by email{% endif %}.</p>
+  {% endif %}
+  <form method="post" action="{{ action_url }}" class="pub-form order-msg-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Your message<textarea name="body" rows="4" maxlength="4000" required></textarea></label>
+    {% if with_turnstile and business.turnstile_site_key %}<div class="cf-turnstile" data-sitekey="{{ business.turnstile_site_key }}"></div>{% endif %}
+    <button type="submit" class="pub-btn"><i class="fa fa-paper-plane-o" aria-hidden="true"></i> Send message</button>
+  </form>
+</section>
+{% endif %}
+{% endmacro %}

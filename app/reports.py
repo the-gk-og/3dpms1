@@ -242,6 +242,104 @@ def build_report(period, today=None):
     }
 
 
+def failure_report(period, today=None):
+    """Failed-print figures for a period (dated by FailedPrint.failed_at).
+
+    Failure rate = failed attempts ÷ (failed attempts + jobs completed in the period),
+    i.e. the share of print attempts that failed — overall and per printer (a job's
+    printer is the one it's queued on). Waste cost is the cost snapshotted on each
+    entry: grams × that colour's cost per kg when it was logged.
+    """
+    from app.failures import REASON_LABELS, REASONS
+    from app.models import FailedPrint, Job, Printer
+
+    today = today or date.today()
+    if period not in PERIOD_LABELS:
+        period = DEFAULT_PERIOD
+    start, end = period_bounds(period, today)
+
+    fq = FailedPrint.query
+    jq = Job.query.filter(Job.completed_at.isnot(None))
+    if start is not None:
+        fq = fq.filter(FailedPrint.failed_at >= start)
+        jq = jq.filter(Job.completed_at >= start)
+    if end is not None:
+        fq = fq.filter(FailedPrint.failed_at < end)
+        jq = jq.filter(Job.completed_at < end)
+    failures = fq.order_by(FailedPrint.failed_at.asc(), FailedPrint.id.asc()).all()
+    completed = jq.all()
+
+    def rate(failed, done):
+        attempts = failed + done
+        return round(failed / attempts * 100, 1) if attempts else None
+
+    totals = {
+        'count': len(failures),
+        'completed': len(completed),
+        'rate': rate(len(failures), len(completed)),
+        'grams': round(sum(f.grams_wasted or 0 for f in failures), 2),
+        'cost': round(sum(f.waste_cost or 0 for f in failures), 2),
+        'minutes': sum(f.minutes_lost or 0 for f in failures),
+    }
+
+    # By month — every month in the period, including empty ones.
+    if start is not None:
+        first, last = start.date(), _month_start(end.date(), -1)
+    elif failures:
+        first, last = failures[0].failed_at.date(), max(today, failures[-1].failed_at.date())
+    else:
+        first = last = None
+    by_month = []
+    if first is not None:
+        buckets = {m: {'month': m, 'count': 0, 'grams': 0.0, 'cost': 0.0, 'minutes': 0}
+                   for m in _months_between(first, last)}
+        for f in failures:
+            b = buckets.get(_month_start(f.failed_at.date()))
+            if b is not None:
+                b['count'] += 1
+                b['grams'] = round(b['grams'] + (f.grams_wasted or 0), 2)
+                b['cost'] = round(b['cost'] + (f.waste_cost or 0), 2)
+                b['minutes'] += f.minutes_lost or 0
+        by_month = [buckets[m] for m in sorted(buckets)]
+
+    reasons = {}
+    for f in failures:
+        r = reasons.setdefault(f.reason, {'reason': f.reason, 'label': REASON_LABELS.get(f.reason, f.reason),
+                                          'count': 0, 'grams': 0.0, 'cost': 0.0, 'minutes': 0})
+        r['count'] += 1
+        r['grams'] = round(r['grams'] + (f.grams_wasted or 0), 2)
+        r['cost'] = round(r['cost'] + (f.waste_cost or 0), 2)
+        r['minutes'] += f.minutes_lost or 0
+    order = {key: i for i, (key, _) in enumerate(REASONS)}
+    by_reason = sorted(reasons.values(), key=lambda r: (-r['count'], order.get(r['reason'], 99)))
+
+    printers = {}
+    for f in failures:
+        p = printers.setdefault(f.printer_id, {'printer_id': f.printer_id, 'count': 0, 'completed': 0,
+                                               'grams': 0.0, 'cost': 0.0, 'minutes': 0})
+        p['count'] += 1
+        p['grams'] = round(p['grams'] + (f.grams_wasted or 0), 2)
+        p['cost'] = round(p['cost'] + (f.waste_cost or 0), 2)
+        p['minutes'] += f.minutes_lost or 0
+    for j in completed:
+        printers.setdefault(j.printer_id, {'printer_id': j.printer_id, 'count': 0, 'completed': 0,
+                                           'grams': 0.0, 'cost': 0.0, 'minutes': 0})['completed'] += 1
+    ids = [k for k in printers if k]
+    names = {p.id: p.name for p in Printer.query.filter(Printer.id.in_(ids)).all()} if ids else {}
+    for p in printers.values():
+        p['name'] = names.get(p['printer_id'], 'No printer') if p['printer_id'] else 'No printer'
+        p['rate'] = rate(p['count'], p['completed'])
+    by_printer = sorted(printers.values(), key=lambda p: (-p['count'], p['name'].lower()))
+
+    return {
+        'totals': totals,
+        'by_month': by_month,
+        'by_reason': by_reason,
+        'by_printer': by_printer,
+        'recent': list(reversed(failures))[:10],
+    }
+
+
 def _nice_ticks(peak, target=4):
     """(tick, count) so gridlines land on tidy values (1/2/2.5/5 × 10^n) and
     tick × count covers the peak with roughly ``target`` intervals."""
@@ -302,7 +400,7 @@ def _current_period():
 @login_required
 def index():
     report = build_report(_current_period())
-    return render_template('reports.html', periods=PERIODS, **report)
+    return render_template('reports.html', periods=PERIODS, failures=failure_report(report['period']), **report)
 
 
 def _csv_text(value):

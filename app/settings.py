@@ -5,11 +5,11 @@ import secrets as _secrets
 import pyotp
 import qrcode
 import qrcode.image.svg
-from flask import Blueprint, request, redirect, url_for, flash, current_app, session, Response
+from flask import Blueprint, request, redirect, url_for, flash, current_app, session, Response, send_file
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
-from app import db
+from app import db, limiter
 from app.models import BusinessSettings, User, AuditLog
 from app.helpers import get_business_settings, log_audit, render_email_template, render_template, default_email_html
 
@@ -25,6 +25,38 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+
+def _float_field(name, default, lo=0.0, hi=None):
+    try:
+        value = float(request.form.get(name) or default)
+    except (TypeError, ValueError):
+        value = default
+    value = max(value, lo)
+    return min(value, hi) if hi is not None else value
+
+
+def _save_stripe_checkout_settings(business):
+    """Online card payments (Stripe Checkout) part of the Payment tab. Keys are never
+    echoed back to the page — the template only shows a masked hint."""
+    from app.stripe_checkout import key_mode
+    if 'stripe_checkout_form' in request.form:  # hidden marker: an unticked box sends nothing
+        business.stripe_checkout_enabled = request.form.get('stripe_checkout_enabled') == 'on'
+    if 'stripe_publishable_key' in request.form:
+        business.stripe_publishable_key = (request.form.get('stripe_publishable_key') or '').strip()[:200] or None
+    if request.form.get('clear_stripe_keys') == 'on':
+        business.stripe_secret_key = None
+        business.stripe_webhook_secret = None
+    business.stripe_card_fee_percent = _float_field('stripe_card_fee_percent', 0.0, hi=20.0)
+    business.deposit_percent_default = _float_field('deposit_percent_default', 50.0, hi=100.0)
+    business.deposit_new_client_over = _float_field('deposit_new_client_over', 5.0)
+    business.deposit_trusted_client_over = _float_field('deposit_trusted_client_over', 50.0)
+    secret = business.stripe_secret_key or ''
+    if secret and not secret.startswith(('sk_', 'rk_')):
+        flash('That Stripe secret key doesn\u2019t look right \u2014 it should start with sk_test_ or sk_live_.')
+    pk_mode, sk_mode = key_mode(business.stripe_publishable_key), key_mode(secret)
+    if pk_mode and sk_mode and pk_mode != sk_mode:
+        flash(f'Heads up: your Stripe publishable key is a {pk_mode} key but the secret key is a {sk_mode} key.')
+
 @settings_bp.route('/')
 @login_required
 def settings():
@@ -34,8 +66,19 @@ def settings():
     from app.models import Filament
     filaments = Filament.query.order_by(Filament.name).all()
     from app.helpers import OWNER_NOTIFICATIONS
+    backups = backup_error = recovery_codes_left = None
+    if tab == 'export':
+        from app.backup import list_backups
+        try:
+            backups = list_backups()
+        except OSError as e:
+            backup_error = str(e)
+    if tab == 'users' and current_user.two_factor_enabled:
+        from app.two_factor import remaining_recovery_codes
+        recovery_codes_left = remaining_recovery_codes(current_user)
     return render_template('settings.html', business=business, active_tab=tab, users=users, filaments=filaments,
-                           owner_notifications=OWNER_NOTIFICATIONS)
+                           owner_notifications=OWNER_NOTIFICATIONS, backups=backups, backup_error=backup_error,
+                           recovery_codes_left=recovery_codes_left)
 
 
 @settings_bp.route('/save', methods=['POST'])
@@ -48,6 +91,7 @@ def save_settings():
         business.name = request.form.get('name', business.name)
         business.address = request.form.get('address', '')
         business.abn = request.form.get('abn', '')
+        business.gst_registered = request.form.get('gst_registered') == 'on'
         business.contact_email = request.form.get('contact_email', '')
         business.phone = request.form.get('phone', '')
         business.website = request.form.get('website', '')
@@ -120,6 +164,7 @@ def save_settings():
         business.surcharge_eft = float(request.form.get('surcharge_eft', 0) or 0)
         business.surcharge_credit_card = float(request.form.get('surcharge_credit_card', 0) or 0)
         business.surcharge_stripe = float(request.form.get('surcharge_stripe', 0) or 0)
+        _save_stripe_checkout_settings(business)
 
     elif tab == 'email':
         business.smtp_host = request.form.get('smtp_host', '')
@@ -155,8 +200,20 @@ def save_settings():
             business.auto_survey_delay_days = max(0, int(request.form.get('auto_survey_delay_days', 3) or 0))
         except ValueError:
             pass
+        if 'invoice_reminder_offsets' in request.form:
+            from app.invoice_reminders import parse_offsets, format_offsets
+            business.invoice_reminders_enabled = request.form.get('invoice_reminders_enabled') == 'on'
+            business.invoice_reminder_offsets = format_offsets(
+                parse_offsets(request.form.get('invoice_reminder_offsets')))
+            business.invoice_reminder_message = request.form.get('invoice_reminder_message', '').strip()
         business.portal_sign_in_email_subject = request.form.get('portal_sign_in_email_subject', '')
         business.portal_sign_in_email_body_html = request.form.get('portal_sign_in_email_body_html', '')
+
+    elif tab == 'export' and request.form.get('backup_form'):
+        try:
+            business.backup_keep_count = min(365, max(1, int(request.form.get('backup_keep_count', 14) or 14)))
+        except ValueError:
+            pass
 
     elif tab == 'security' and request.form.get('portal_form'):
         business.portal_enabled = request.form.get('portal_enabled') == 'on'
@@ -212,6 +269,8 @@ def delete_user(user_id):
 
     user = User.query.get_or_404(user_id)
     deleted_username = user.username
+    from app.two_factor import delete_recovery_codes
+    delete_recovery_codes(user.id)
     db.session.delete(user)
     db.session.commit()
     log_audit('user_deleted', target_type='user', target_id=user_id, detail=deleted_username)
@@ -235,13 +294,16 @@ def setup_2fa():
             flash('Setup session expired — start again.')
             return redirect(url_for('settings.setup_2fa'))
         if pyotp.TOTP(pending_secret).verify(code, valid_window=1):
+            from app.two_factor import generate_recovery_codes
             current_user.totp_secret = pending_secret
             current_user.two_factor_enabled = True
+            codes = generate_recovery_codes(current_user)
             db.session.commit()
             session.pop('pending_totp_secret', None)
+            session['new_recovery_codes'] = codes
             log_audit('2fa_enabled', target_type='user', target_id=current_user.id)
             flash('Two-factor authentication is now enabled on your account.')
-            return redirect(url_for('settings.settings', tab='users'))
+            return redirect(url_for('settings.recovery_codes'))
         flash('That code didn\u2019t match — please try again.')
 
     secret = session.get('pending_totp_secret')
@@ -269,19 +331,81 @@ def totp_qr_svg():
     return Response(buf.getvalue(), mimetype='image/svg+xml')
 
 
+@settings_bp.route('/2fa/recovery-codes')
+@login_required
+def recovery_codes():
+    """Shows freshly generated recovery codes exactly once (they're only kept hashed)."""
+    codes = session.pop('new_recovery_codes', None)
+    if not codes:
+        return redirect(url_for('settings.settings', tab='users'))
+    return render_template('settings_2fa_recovery.html', codes=codes)
+
+
+@settings_bp.route('/2fa/recovery-codes/regenerate', methods=['POST'])
+@login_required
+@limiter.limit('10 per minute')
+def regenerate_recovery_codes():
+    from app.two_factor import generate_recovery_codes, verify_totp
+    if not current_user.two_factor_enabled:
+        return redirect(url_for('settings.settings', tab='users'))
+    if not verify_totp(current_user, request.form.get('code')):
+        flash('That code didn\u2019t match \u2014 recovery codes were not changed.')
+        return redirect(url_for('settings.settings', tab='users'))
+    codes = generate_recovery_codes(current_user)
+    db.session.commit()
+    session['new_recovery_codes'] = codes
+    log_audit('2fa_recovery_codes_regenerated', target_type='user', target_id=current_user.id)
+    return redirect(url_for('settings.recovery_codes'))
+
+
 @settings_bp.route('/2fa/disable', methods=['POST'])
 @login_required
+@limiter.limit('10 per minute')
 def disable_2fa():
-    password = request.form.get('password', '')
-    if not current_user.check_password(password):
-        flash('Incorrect password — two-factor authentication was not disabled.')
+    """Turning 2FA off needs a current authenticator code (or an unused recovery code),
+    so someone with only a hijacked session or the password can't remove it."""
+    from app.two_factor import verify_second_factor, delete_recovery_codes
+    if not current_user.two_factor_enabled:
+        return redirect(url_for('settings.settings', tab='users'))
+    if not verify_second_factor(current_user, request.form.get('code')):
+        log_audit('2fa_disable_failed', target_type='user', target_id=current_user.id)
+        flash('That code didn\u2019t match \u2014 two-factor authentication was not disabled.')
         return redirect(url_for('settings.settings', tab='users'))
     current_user.two_factor_enabled = False
     current_user.totp_secret = None
+    delete_recovery_codes(current_user.id)
     db.session.commit()
     log_audit('2fa_disabled', target_type='user', target_id=current_user.id)
     flash('Two-factor authentication has been disabled on your account.')
     return redirect(url_for('settings.settings', tab='users'))
+
+
+# --- Backups (see app/backup.py) -----------------------------------------------------
+
+@settings_bp.route('/backups/run', methods=['POST'])
+@login_required
+@limiter.limit('5 per minute')
+def run_backup():
+    from app.backup import create_backup, BackupError
+    try:
+        name = create_backup()
+    except (BackupError, OSError) as e:
+        flash(f'Backup failed: {e}')
+        return redirect(url_for('settings.settings', tab='export'))
+    log_audit('backup_created', target_type='backup', detail=name)
+    flash(f'Backup created: {name}')
+    return redirect(url_for('settings.settings', tab='export'))
+
+
+@settings_bp.route('/backups/<name>')
+@login_required
+def download_backup(name):
+    from app.backup import backup_path
+    path = backup_path(name)
+    if not path:
+        return Response('Backup not found.', status=404)
+    log_audit('backup_downloaded', target_type='backup', detail=name)
+    return send_file(path, mimetype='application/zip', as_attachment=True, download_name=name)
 
 
 # --- Audit log ---------------------------------------------------------------------
@@ -420,8 +544,22 @@ EMAIL_PREVIEW_SAMPLES = {
         'context': {
             'client_name': 'Jamie Smith', 'business_name': '{business_name}',
             'sign_in_link': 'https://example.com/account/verify/sample-token',
+            'sign_in_code': '123456',
             'expires_minutes': '30',
         },
+    },
+}
+
+# Scheduled invoice reminders (app/invoice_reminders.py) — not customisable beyond the
+# message set in Settings, so it has no subject/body template fields.
+EMAIL_PREVIEW_SAMPLES['invoice_reminder'] = {
+    'label': 'Scheduled Invoice Reminder',
+    'default_subject': 'Upcoming payment: invoice {{document_number}} is due {{due_date}}',
+    'context': {
+        'client_name': 'Jamie Smith', 'business_name': '{business_name}',
+        'document_number': 'INV-2026-0091', 'total': '184.50', 'amount_paid': '50.00',
+        'balance_due': '134.50', 'due_date': '07 August 2026', 'days_until_due': '3',
+        'days_overdue': '0', 'invoice_link': 'https://example.com/pay/sample-token',
     },
 }
 
@@ -449,6 +587,8 @@ def email_preview(template_key):
         subject_raw = getattr(business, f'{template_key}_email_subject', '') or ''
         body_raw = getattr(business, f'{template_key}_email_body_html', '') or ''
 
+    if template_key == 'invoice_reminder':
+        context['message'] = business.invoice_reminder_message or ''
     subject = render_email_template(subject_raw, context) or \
         render_email_template(sample['default_subject'], context)
     custom_html = render_email_template(body_raw, context, escape_html=True)

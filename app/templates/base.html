@@ -62,6 +62,12 @@
             <i class="nav-icon fa fa-cube" aria-hidden="true"></i>
             <span class="nav-label">Jobs</span>
           </a>
+          {% set unread_msgs = unread_messages_badge() %}
+          <a href="{{ url_for('messages.inbox') }}" class="nav-item{% if ep.startswith('messages.') %} active{% endif %}">
+            <i class="nav-icon fa fa-comments-o" aria-hidden="true"></i>
+            <span class="nav-label">Messages</span>
+            {% if unread_msgs %}<span class="nav-badge" title="{{ unread_msgs }} unread customer message{{ 's' if unread_msgs != 1 }}">{{ unread_msgs }}<span class="sr-only"> unread</span></span>{% endif %}
+          </a>
           <a href="{{ url_for('printers.index') }}" class="nav-item{% if ep.startswith('printers.') %} active{% endif %}">
             <i class="nav-icon fa fa-print" aria-hidden="true"></i>
             <span class="nav-label">Printers</span>
@@ -83,6 +89,14 @@
           <a href="{{ url_for('gallery.index') }}" class="nav-item{% if ep.startswith('gallery.') %} active{% endif %}">
             <i class="nav-icon fa fa-picture-o" aria-hidden="true"></i>
             <span class="nav-label">Gallery</span>
+          </a>
+          <a href="{{ url_for('website.index') }}" class="nav-item{% if ep.startswith('website.') %} active{% endif %}">
+            <i class="nav-icon fa fa-globe" aria-hidden="true"></i>
+            <span class="nav-label">Website</span>
+          </a>
+          <a href="{{ url_for('discounts.index') }}" class="nav-item{% if ep.startswith('discounts.') %} active{% endif %}">
+            <i class="nav-icon fa fa-tag" aria-hidden="true"></i>
+            <span class="nav-label">Discounts</span>
           </a>
           <a href="{{ url_for('feedback.dashboard') }}" class="nav-item{% if ep.startswith('feedback.') %} active{% endif %}">
             <i class="nav-icon fa fa-star-o" aria-hidden="true"></i>

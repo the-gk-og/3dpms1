@@ -1920,3 +1920,133 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .about-material-type p { margin: 0.35rem 0 0; color: var(--text-muted); font-size: 0.875rem; }
 .about-material-type .about-materials { justify-content: flex-start; margin-top: 0.85rem; }
 .about-material-type .swatch { background-image: none !important; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
+
+/* ==== Order quantities ==== */
+/* Per-part "× qty" input next to each object's material picker on the order form. */
+.pub-model-object { grid-template-columns: auto 1fr minmax(0, 300px); }
+.pub-model-controls { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.pub-model-controls select.pub-model-material { flex: 1 1 auto; min-width: 0; width: auto; }
+.pub-form label.pub-model-qty { display: flex; align-items: center; gap: 0.25rem; flex: none; margin: 0; font-weight: 500; }
+.pub-model-qty-x { font-size: 0.85rem; color: var(--text-muted); }
+.pub-form .pub-model-qty input[type="number"] {
+  width: 4.25rem; margin-top: 0; padding: 0.5rem 0.4rem; font-size: 0.875rem; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pub-swatch.is-qty { background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--text-faint); border-radius: 3px; }
+@media (max-width: 600px) {
+  .pub-model-object { grid-template-columns: auto 1fr; }
+  .pub-model-controls { grid-column: 1 / -1; }
+  .pub-form .pub-model-qty input[type="number"] { font-size: 16px; } /* no iOS zoom on focus */
+}
+/* ==== /Order quantities ==== */
+/* ==== Quote acceptance ==== */
+.qa-panel { max-width: 600px; margin: 0 auto; }
+.qa-title { margin: 0 0 0.25rem; font-size: 1.6rem; }
+.qa-muted { color: var(--text-muted); margin: 0; font-size: 0.92rem; }
+.qa-fine { color: var(--text-faint); font-size: 0.8rem; margin: 0.75rem 0 0; }
+.qa-done { text-align: center; }
+.qa-done h1 { margin: 0 0 0.5rem; font-size: 1.6rem; }
+.qa-done p { color: var(--text-muted); margin: 0; }
+.qa-note { margin: 1rem 0 0; padding: 0.75rem 1rem; border-radius: var(--radius); background: var(--bg-secondary); border: 1px solid var(--border); color: var(--text-muted); font-size: 0.9rem; text-align: left; }
+.qa-summary { margin: 1.5rem 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary); overflow: hidden; }
+.qa-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.9rem 1rem; background: var(--panel); border-bottom: 1px solid var(--border); }
+.qa-eyebrow { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+.qa-pdf { padding: 0.5rem 0.85rem; font-size: 0.85rem; }
+.qa-items { list-style: none; margin: 0; padding: 0.25rem 1rem; }
+.qa-items li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; font-size: 0.92rem; }
+.qa-items li + li { border-top: 1px dashed var(--border); }
+.qa-item-desc { min-width: 0; overflow-wrap: anywhere; }
+.qa-item-amt { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qa-totals { margin: 0; padding: 0.6rem 1rem 0.8rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+.qa-totals > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0; }
+.qa-totals dt { color: var(--text-muted); }
+.qa-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.qa-totals .qa-total dt, .qa-totals .qa-total dd { color: var(--text); font-weight: 700; font-size: 1.1rem; }
+.qa-accept { padding: 1.25rem; border: 1px solid var(--accent-ring); border-radius: var(--radius); background: var(--accent-soft); }
+.qa-accept h2 { margin: 0; font-size: 1.15rem; }
+.qa-agree { align-items: flex-start !important; }
+.qa-agree input { margin-top: 0.2rem; }
+.qa-agree a { color: var(--accent); }
+.qa-expired { padding: 1rem 1.1rem; border-radius: var(--radius); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); font-size: 0.92rem; }
+.qa-expired a, .qa-note a { color: var(--accent); }
+.qa-alt { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.qa-alt summary { cursor: pointer; font-weight: 600; color: var(--text-muted); font-size: 0.92rem; }
+.qa-alt[open] summary { margin-bottom: 0.75rem; }
+.qa-alt .qa-muted { margin-bottom: 0.9rem; }
+.qa-alt-block { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.qa-alt-block .qa-muted { margin-bottom: 1rem; }
+@media (max-width: 600px) {
+  .qa-summary-head { flex-direction: column; align-items: stretch; }
+  .qa-pdf { width: 100%; }
+  .qa-accept { padding: 1rem; }
+}
+/* ==== Website content ==== */
+/* "See all reviews" link, /reviews page pager, and the FAQ accordion (/faq + home). */
+.pub-reviews-more { text-align: center; margin: 2rem 0 0; }
+.pub-reviews-list { margin-top: 0; }
+.pub-pager { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 2rem 0 0; }
+.pub-pager-status { color: var(--text-muted); font-size: 0.9rem; }
+.pub-empty { text-align: center; color: var(--text-muted); }
+
+.pub-faq { max-width: 760px; margin: 2rem auto 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.pub-faq-item {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+.pub-faq-item > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1rem 1.25rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.pub-faq-item > summary::-webkit-details-marker { display: none; }
+.pub-faq-item > summary .fa { color: var(--text-muted); transition: transform 0.2s ease; flex: none; }
+.pub-faq-item[open] > summary .fa { transform: rotate(180deg); color: var(--accent); }
+.pub-faq-item > summary:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; border-radius: var(--radius); }
+.pub-faq-answer { padding: 0 1.25rem 1.1rem; font-size: 0.975rem; }
+.pub-faq-answer > p:first-of-type { font-size: inherit; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .pub-faq-item > summary .fa { transition: none; } }
+
+/* ==== Stripe Checkout: quote deposit ==== */
+.qa-deposit { margin: 1.25rem 0 0; padding: 1rem 1.1rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-secondary); text-align: left; }
+.qa-deposit > p:first-of-type { margin: 0 0 0.75rem; }
+/* ==== Invoice reminders: portal balance due ==== */
+.portal-amount .portal-row-sub { display: block; }
+/* ==== Discount codes (order form Review step, public quote page) ==== */
+.order-discount { margin: 0 0 1rem; }
+.order-discount-row { display: flex; gap: 0.5rem; align-items: stretch; }
+.order-discount-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+.order-discount-row .pub-btn { white-space: nowrap; }
+.order-discount-msg { margin: 0.35rem 0 0; font-size: 0.875rem; color: var(--text-muted); min-height: 1.2em; }
+.order-discount-msg.is-ok { color: #16a34a; }
+.order-discount-msg.is-error { color: #dc2626; }
+.pub-estimate-discount .num { color: #16a34a; }
+.qa-discount dd { color: #16a34a; }
+/* ==== Shipping & order messages (app/shipping.py, app/messages.py) ==== */
+.order-shipping h2 .fa, .order-messages h2 .fa { color: var(--accent); margin-right: 0.3rem; }
+.order-shipment {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); margin-bottom: 0.6rem;
+}
+.order-tracking-no { font-size: 0.875rem; color: var(--text-muted); margin-top: 0.2rem; overflow-wrap: anywhere; }
+.pub-track-result + .order-shipping, .pub-track-result ~ .order-messages { margin-top: 1.5rem; }
+.order-msg-thread { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.order-msg { padding: 0.7rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--border); max-width: 88%; }
+.order-msg.theirs { background: var(--bg-secondary); justify-self: start; }
+.order-msg.mine { background: var(--accent-soft); justify-self: end; }
+.order-msg-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
+.order-msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.order-msg-form textarea { width: 100%; box-sizing: border-box; }
+/* ==== Bambu Lab live printer status (order tracking) ==== */
+.pub-track-live { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.85rem; font-weight: 600; }
+.pub-track-live-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 0.4rem; }
+.pub-track-live-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+
+/* ==== Customer sign-in codes ==== */
+.portal-code-form { max-width: 320px; margin: 0 auto 0.5rem; text-align: left; }
+.portal-code-input { font-size: 1.5rem; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; }

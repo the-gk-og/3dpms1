@@ -40,6 +40,24 @@ Postgres instead, uncomment the `db` service in `docker-compose.yml` and set `DA
 Put this behind a reverse proxy (Caddy, Cloudflare Tunnel, nginx, etc.) for TLS — the container
 itself only serves plain HTTP on port 8000.
 
+## Backups
+`flask backup` writes a timestamped zip (`3dpms-backup-YYYYMMDD-HHMMSS.zip`, UTC) containing a
+consistent copy of the SQLite database (made with SQLite's online backup API, safe while the app
+is running) plus all uploaded files, then deletes all but the newest backups (14 by default —
+change it under Settings → Data Export, or pass `--keep N`). Zips go to `BACKUP_DIR`, which
+defaults to `instance/backups` (`./data/instance/backups` with Docker). The same page shows the
+last backup time, a **Back up now** button and download links.
+
+The app has no built-in scheduler, so run it nightly from the host's crontab, e.g. at 2:30am:
+```cron
+30 2 * * * cd /path/to/3dpms && docker compose exec -T web flask backup >> data/backup.log 2>&1
+```
+Copy the backups off the machine too (NAS, cloud sync). Encrypted settings stay encrypted inside
+the backup, so keep your `.env` (`SECRET_KEY` / `FIELD_ENCRYPTION_KEY`) somewhere safe as well —
+a restore needs the same keys. To restore: stop the app, replace `instance/app.db` with the zip's
+`app.db`, and copy `uploads/` → `app/uploads/` and `static_uploads/` → `app/static/uploads/`.
+Built-in backups cover SQLite only; with Postgres use `pg_dump`.
+
 ## Run locally without Docker
 ```bash
 python3 -m venv .venv
@@ -61,6 +79,12 @@ python run.py
 - Customer order-status email notifications, opt-in from the order form, quote upload page,
   or manually per-invoice
 - Client tracking and a jobs board
+- Live status from Bambu Lab printers over the LAN (progress, ETA, temperatures) on the
+  Printers page and the customer tracking page, optionally moving the printer's job to
+  Printing / Post-Processing automatically. Set the printer's IP, serial and LAN access code
+  under Printers > edit, then run `flask printers-watch` as a separate long-running process
+  (see the commented `printer-watch` service in docker-compose.yml) — or just use
+  "Refresh now". The machine running it must reach the printer on port 8883.
 
 ## Test
 ```bash

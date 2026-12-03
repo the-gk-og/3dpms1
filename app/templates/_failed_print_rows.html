@@ -1,0 +1,27 @@
+{# Table of FailedPrint entries. Expects `entries`; optional next_url. #}
+<div class="rpt-table-wrap">
+  <table class="data-table">
+    <thead><tr><th>Date</th><th>Reason</th><th>Job</th><th>Printer</th><th>Filament</th><th class="num">Grams</th><th class="num">Cost</th><th class="num">Time</th><th></th></tr></thead>
+    <tbody>
+      {% for e in entries %}
+      <tr>
+        <td>{{ e.failed_at.day }} {{ e.failed_at.strftime('%b %Y') }}</td>
+        <td>{{ e.reason_label }}{% if e.notes %}<div class="failed-note">{{ e.notes }}</div>{% endif %}</td>
+        <td>{% if e.job %}<a href="{{ url_for('main.job_detail', job_id=e.job.id) }}">{{ e.job.display_number }}</a>{% else %}—{% endif %}</td>
+        <td>{{ e.printer.name if e.printer else '—' }}</td>
+        <td>{{ e.filament_name or '—' }}</td>
+        <td class="num">{{ '%g'|format(e.grams_wasted) }}g</td>
+        <td class="num">${{ '%.2f'|format(e.waste_cost) }}</td>
+        <td class="num">{% if e.minutes_lost %}{{ e.minutes_lost // 60 }}h {{ '%02d'|format(e.minutes_lost % 60) }}m{% else %}—{% endif %}</td>
+        <td>
+          <form method="post" action="{{ url_for('filament.delete_failure', failure_id=e.id) }}" onsubmit="return confirm('Remove this entry and put its filament back on the spools?')">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+            <button type="submit" class="btn-sm btn-danger">Remove</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

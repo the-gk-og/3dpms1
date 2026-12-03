@@ -7,7 +7,10 @@
     <h2>Reports</h2>
     <p class="rpt-subtitle">Profit on paid invoices — {{ period_label|lower }}{% if range_label %} · {{ range_label }}{% endif %}</p>
   </div>
-  <a href="{{ url_for('reports.export_csv', period=period) }}" class="btn btn-secondary btn-sm"><i class="fa fa-download" aria-hidden="true"></i> Export CSV</a>
+  <div class="acct-header-links">
+    <a href="{{ url_for('accounting.index') }}" class="btn btn-secondary btn-sm"><i class="fa fa-calculator" aria-hidden="true"></i> Accounting &amp; GST</a>
+    <a href="{{ url_for('reports.export_csv', period=period) }}" class="btn btn-secondary btn-sm"><i class="fa fa-download" aria-hidden="true"></i> Export CSV</a>
+  </div>
 </div>
 
 <div class="tabs">
@@ -145,6 +148,8 @@
   </div>
 </div>
 {% endif %}
+
+{% if failures %}{% include '_failure_report.html' %}{% endif %}
 
 <p class="rpt-footnote">
   Material cost = filament grams × the filament's cost per kg, plus hardware on each line. Grams are the

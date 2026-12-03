@@ -25,6 +25,7 @@
   <div class="form-grid-2">
     <label>Business Name<input type="text" name="name" value="{{ business.name }}" required></label>
     <label>ABN<input type="text" name="abn" value="{{ business.abn or '' }}" placeholder="12 345 678 901"></label>
+    <label class="checkbox-item checkbox-plain" style="grid-column: 1 / -1;"><input type="checkbox" name="gst_registered"{% if business.gst_registered %} checked{% endif %}> Registered for GST <span style="font-weight: normal; color: var(--text-muted);">&mdash; prices include 10% GST; shows the quarterly GST summary under Accounting Export</span></label>
     <label>Contact Email<input type="email" name="contact_email" value="{{ business.contact_email or '' }}"></label>
     <label>Phone<input type="text" name="phone" value="{{ business.phone or '' }}"></label>
     <label>Website<input type="text" name="website" value="{{ business.website or '' }}"></label>
@@ -71,6 +72,8 @@
   </div>
   <button type="submit">Save Business Settings</button>
 </form>
+{% from '_postage_settings.html' import postage_settings_form %}
+{{ postage_settings_form(business) }}
 
 {% elif active_tab == 'payment' %}
 <form method="post" action="{{ url_for('settings.save_settings') }}" class="panel">
@@ -100,20 +103,50 @@
       <label>PayPal Email<input type="email" name="paypal_email" value="{{ business.paypal_email or '' }}"></label>
       <label>Stripe Payment Link<input type="url" name="stripe_link" value="{{ business.stripe_link or '' }}" placeholder="https://buy.stripe.com/..."></label>
     </div>
+  </div>
+
+  <div class="form-section stripe-checkout-settings">
+    <h3>Online Card Payments (Stripe Checkout)</h3>
+    <input type="hidden" name="stripe_checkout_form" value="1">
+    <label class="auto-survey-toggle"><input type="checkbox" name="stripe_checkout_enabled"{% if business.stripe_checkout_enabled is not false %} checked{% endif %}> Let customers pay invoices and quote deposits by card online</label>
+    <p style="color: var(--text-muted); font-size: 0.85rem;">
+      Adds a "Pay now" button to invoice links, the customer portal and accepted quotes once a secret key is saved.
+      Status: {% if stripe_ready(business) %}<strong>on</strong>{% if stripe_key_mode(business.stripe_secret_key) == 'test' %} (test mode){% endif %}{% elif business.stripe_secret_key %}<strong>switched off</strong>{% else %}<strong>not set up</strong>{% endif %}.
+    </p>
     <div class="form-grid-2">
-      <label>Stripe Secret Key {% if business.stripe_secret_key %}<span style="color: var(--text-muted); font-weight: normal;">(set — leave blank to keep)</span>{% endif %}
-        <input type="password" name="stripe_secret_key" value="" placeholder="sk_live_...">
+      <label>Publishable Key<input type="text" name="stripe_publishable_key" value="{{ business.stripe_publishable_key or '' }}" placeholder="pk_live_..." autocomplete="off"></label>
+      <label>Pass card fee to customer (%)<input type="number" step="0.01" min="0" max="20" name="stripe_card_fee_percent" value="{{ business.stripe_card_fee_percent or 0 }}"></label>
+    </div>
+    <div class="form-grid-2">
+      <label>Stripe Secret Key {% if business.stripe_secret_key %}<span style="color: var(--text-muted); font-weight: normal;">(saved: <code>{{ mask_secret(business.stripe_secret_key) }}</code> — leave blank to keep)</span>{% endif %}
+        <input type="password" name="stripe_secret_key" value="" placeholder="sk_live_..." autocomplete="new-password">
       </label>
-      <label>Stripe Webhook Secret {% if business.stripe_webhook_secret %}<span style="color: var(--text-muted); font-weight: normal;">(set — leave blank to keep)</span>{% endif %}
-        <input type="password" name="stripe_webhook_secret" value="" placeholder="whsec_...">
+      <label>Stripe Webhook Secret {% if business.stripe_webhook_secret %}<span style="color: var(--text-muted); font-weight: normal;">(saved: <code>{{ mask_secret(business.stripe_webhook_secret) }}</code> — leave blank to keep)</span>{% endif %}
+        <input type="password" name="stripe_webhook_secret" value="" placeholder="whsec_..." autocomplete="new-password">
       </label>
     </div>
+    {% if business.stripe_secret_key or business.stripe_webhook_secret %}
+    <label class="auto-survey-toggle"><input type="checkbox" name="clear_stripe_keys"> Remove the saved secret key and webhook secret</label>
+    {% endif %}
     <p style="color: var(--text-muted); font-size: 0.85rem;">
-      Needed for the per-invoice "Pay Now" Checkout link. Find these in your
-      <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">Stripe Dashboard</a> —
-      the webhook secret comes from the endpoint you register at
-      <code>https://your-domain/webhooks/stripe</code>.
+      Find your keys in the
+      <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener">Stripe Dashboard</a>.
+      Then add a webhook endpoint at <code>{{ url_for('public.stripe_webhook', _external=True) }}</code>
+      for the <code>checkout.session.completed</code> event and paste its signing secret above —
+      payments are only recorded when that webhook arrives. The card fee is added at checkout
+      only on invoices that don't already include a Stripe surcharge.
     </p>
+    <h4 style="margin-bottom: 0.25rem;">Deposits on quotes accepted online</h4>
+    <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 0;">
+      After accepting a quote online the customer is offered "Pay deposit now". New customers
+      pay a deposit on jobs over the first amount; customers with a paid invoice already, over the second.
+    </p>
+    <div class="form-grid-2">
+      <label>Deposit (%)<input type="number" step="1" min="0" max="100" name="deposit_percent_default" value="{{ '%g'|format(business.deposit_percent_default if business.deposit_percent_default is not none else 50) }}"></label>
+      <label>New customers: jobs over ($)<input type="number" step="0.01" min="0" name="deposit_new_client_over" value="{{ '%g'|format(business.deposit_new_client_over if business.deposit_new_client_over is not none else 5) }}"></label>
+      <label>Returning customers: jobs over ($)<input type="number" step="0.01" min="0" name="deposit_trusted_client_over" value="{{ '%g'|format(business.deposit_trusted_client_over if business.deposit_trusted_client_over is not none else 50) }}"></label>
+    </div>
+  </div>
   </div>
 
   <div class="form-section">
@@ -217,6 +250,23 @@
     </div>
   </div>
 
+  <div class="form-section invoice-reminder-settings">
+    <h3>Automatic Invoice Reminders</h3>
+    <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
+      Emails the client about unpaid invoices on a schedule around the due date, quoting the
+      balance still owing with a link to the invoice. Each step sends once per invoice; paid,
+      cancelled and draft invoices, and invoices with reminders switched off, are skipped.
+      Needs a daily cron job running <code>docker compose exec web flask send-reminders</code>.
+    </p>
+    <div class="form-grid-2">
+      <label class="auto-survey-toggle"><input type="checkbox" name="invoice_reminders_enabled"{% if business.invoice_reminders_enabled %} checked{% endif %}> Send invoice reminders automatically</label>
+      <label>Schedule (days from due date)<input type="text" name="invoice_reminder_offsets" value="{{ business.invoice_reminder_offsets if business.invoice_reminder_offsets is not none else '-3, 0, +7' }}" placeholder="-3, 0, +7">
+        <small style="color: var(--text-muted);">Comma-separated: negative = before the due date, 0 = on the day, positive = after.</small></label>
+    </div>
+    <label>Extra message (optional)<textarea name="invoice_reminder_message" rows="3" placeholder="e.g. You can pay by bank transfer or card — reply to this email if you have any questions.">{{ business.invoice_reminder_message or '' }}</textarea></label>
+    <p style="font-size: 0.78rem; color: var(--text-muted); margin: 0.35rem 0 0;"><a href="{{ url_for('settings.email_preview', template_key='invoice_reminder') }}" target="_blank">Preview the reminder email</a> (uses the saved message).</p>
+  </div>
+
   <div class="form-section">
     <h3>Custom Email Templates</h3>
     <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
@@ -254,7 +304,7 @@
        '{{client_name}} · {{business_name}} · {{document_number}} · {{summary}} · {{estimate}} · {{track_link}}') }}
 
     {{ email_template_fields('portal_sign_in', 'Customer Account Sign-In Link', 'Your sign-in link for {{business_name}}',
-       '{{client_name}} · {{business_name}} · {{sign_in_link}} · {{expires_minutes}}') }}
+       '{{client_name}} · {{business_name}} · {{sign_in_link}} · {{sign_in_code}} · {{expires_minutes}}') }}
 
     <h3 style="margin-top: 1.5rem;">Notifications To You</h3>
     <input type="hidden" name="owner_notifications_form" value="1">
@@ -379,12 +429,20 @@
     Applies to your own account ({{ current_user.username }}). Each user sets this up individually.
   </p>
   {% if current_user.two_factor_enabled %}
-  <p><span class="badge badge-success">Enabled</span></p>
-  <form method="post" action="{{ url_for('settings.disable_2fa') }}" onsubmit="return confirm('Disable two-factor authentication on your account?')">
+  <p><span class="badge badge-success">Enabled</span>
+    <span class="rpt-note">{{ recovery_codes_left or 0 }} unused recovery code{{ '' if recovery_codes_left == 1 else 's' }} left</span></p>
+  <div class="twofa-actions">
+    <form method="post" action="{{ url_for('settings.regenerate_recovery_codes') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Confirm your password to disable<input type="password" name="password" required></label>
-    <button type="submit" class="btn-sm btn-danger">Disable 2FA</button>
-  </form>
+      <label>Authenticator code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+      <button type="submit" class="btn-sm">New recovery codes</button>
+    </form>
+    <form method="post" action="{{ url_for('settings.disable_2fa') }}" onsubmit="return confirm('Disable two-factor authentication on your account?')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Current code (or a recovery code)<input type="text" name="code" autocomplete="one-time-code" maxlength="20" required></label>
+      <button type="submit" class="btn-sm btn-danger">Disable 2FA</button>
+    </form>
+  </div>
   {% else %}
   <p><span class="badge badge-muted">Not enabled</span></p>
   <a href="{{ url_for('settings.setup_2fa') }}" class="btn-sm">Set up 2FA</a>
@@ -458,6 +516,50 @@
 </div>
 {% elif active_tab == 'export' %}
 <div class="panel">
+  <h3 style="margin-top: 0;">Accounting Export</h3>
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
+    Invoices and payments for a date range as CSV (generic or Xero import layout){% if business.gst_registered %}, plus GST collected by BAS quarter{% endif %}.
+  </p>
+  <a href="{{ url_for('accounting.index') }}" class="btn-sm">Open Accounting Export</a>
+</div>
+
+<div class="panel" style="margin-top: 1.25rem;">
+  <h3 style="margin-top: 0;">Backups</h3>
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
+    A zip of the database and all uploaded files. Run nightly with <code>flask backup</code> from cron (see the README).
+    Restoring needs the same <code>SECRET_KEY</code>/<code>FIELD_ENCRYPTION_KEY</code>.
+  </p>
+  {% if backup_error %}<p class="rpt-note">Backups folder unavailable: {{ backup_error }}</p>{% endif %}
+  <p>Last backup: <strong>{% if backups %}{{ backups[0].created_at.strftime('%d %b %Y, %H:%M') }} UTC{% else %}never{% endif %}</strong></p>
+  <div class="backup-actions">
+    <form method="post" action="{{ url_for('settings.run_backup') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-sm">Back up now</button>
+    </form>
+    <form method="post" action="{{ url_for('settings.save_settings') }}" class="backup-keep-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="tab" value="export">
+      <input type="hidden" name="backup_form" value="1">
+      <label>Keep the last<input type="number" name="backup_keep_count" min="1" max="365" value="{{ business.backup_keep_count or 14 }}"> backups</label>
+      <button type="submit" class="btn-sm btn-secondary">Save</button>
+    </form>
+  </div>
+  {% if backups %}
+  <table class="data-table" style="margin-top: 0.75rem;">
+    <tbody>
+      {% for b in backups[:10] %}
+      <tr>
+        <td>{{ b.created_at.strftime('%d %b %Y, %H:%M') }} UTC</td>
+        <td class="num">{{ '%.1f'|format(b.size / 1048576) }} MB</td>
+        <td style="text-align: right;"><a href="{{ url_for('settings.download_backup', name=b.name) }}" class="btn-sm">Download</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="panel" style="margin-top: 1.25rem;">
   <h3 style="margin-top: 0;">Reference Number Audit</h3>
   <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: -0.25rem;">
     Find pipeline chains (request &rarr; quote &rarr; job &rarr; invoice) where the reference number doesn't match across stages &mdash; common after importing legacy data.

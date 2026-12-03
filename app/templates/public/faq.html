@@ -1,0 +1,16 @@
+{% extends 'public/public_base.html' %}
+{% from 'public/_faq_list.html' import faq_list %}
+{% block title %}FAQ — {{ business.name or '3D Printing' }}{% endblock %}
+{% block content %}
+<section class="about-hero">
+  <div class="pub-eyebrow">FAQ</div>
+  <h1>Common questions</h1>
+  <p class="lead">Can't find what you're after? <a href="{{ url_for('public.contact') }}">Send us a message</a>.</p>
+</section>
+
+{% if faqs %}
+{{ faq_list(faqs) }}
+{% else %}
+<div class="pub-panel pub-empty">No questions here yet.</div>
+{% endif %}
+{% endblock %}

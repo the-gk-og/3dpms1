@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block page_title %}Messages{% endblock %}
+{% block content %}
+<div class="panel">
+  <div class="card-head">
+    <h3><i class="fa fa-comments-o" aria-hidden="true" style="color: var(--accent);"></i> Customer messages</h3>
+    {% if threads|selectattr('unread')|list %}
+    <form method="post" action="{{ url_for('messages.mark_all_read') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn-sm btn-secondary">Mark all read</button>
+    </form>
+    {% endif %}
+  </div>
+  {% for t in threads %}
+  {% set m = t.latest %}
+  {% set client = t.pipeline.client %}
+  <a href="{{ t.pipeline.owner_url() }}#messages" class="msg-inbox-row{% if t.unread %} unread{% endif %}">
+    <div class="msg-inbox-main">
+      <strong>{{ t.pipeline.reference }}</strong>
+      <span class="msg-inbox-who">{{ client.name if client else '—' }} · {{ t.pipeline.title }}</span>
+      <span class="msg-inbox-snippet">{{ 'You: ' if not m.from_customer }}{{ m.body|truncate(140) }}</span>
+    </div>
+    <div class="msg-inbox-side">
+      <span>{{ m.created_at.strftime('%d %b %H:%M') }}</span>
+      {% if t.unread %}<span class="nav-badge">{{ t.unread }} new</span>{% else %}<span class="msg-inbox-count">{{ t.count }} message{{ 's' if t.count != 1 }}</span>{% endif %}
+    </div>
+  </a>
+  {% else %}
+  <p style="color: var(--text-muted); margin: 0;">No messages yet. Customers can write to you from their account or the order tracking page, and you can start a conversation from any job, request, quote or invoice.</p>
+  {% endfor %}
+</div>
+{% endblock %}

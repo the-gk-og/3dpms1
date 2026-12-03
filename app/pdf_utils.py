@@ -41,8 +41,9 @@ def build_pdf(document_title, business, client, items, total, footer_text,
               document_number='', subtotal=0, surcharge_percent=0,
               notes='', logo_path=None, valid_until=None, due_date=None,
               markup_percent=0, markup_amount=0, surcharge_notes=None,
+              discount_label='', discount_amount=0,
               payment_terms_font_size=9, tos_font_size=8,
-              amount_paid=None, balance_due=None):
+              amount_paid=None, balance_due=None, accepted_line=''):
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=letter,
@@ -208,12 +209,14 @@ def build_pdf(document_title, business, client, items, total, footer_text,
 
     # Totals
     totals_data = []
-    if subtotal and (surcharge_percent or markup_amount):
+    if subtotal and (surcharge_percent or markup_amount or discount_amount):
         totals_data.append(['', '', 'Subtotal:', _money(subtotal)])
         if markup_amount:
             totals_data.append(['', '', f'Markup ({markup_percent:.1f}%):', _money(markup_amount)])
+        if discount_amount:
+            totals_data.append(['', '', (discount_label or 'Discount') + ':', '-' + _money(discount_amount)])
         if surcharge_percent:
-            surcharge_amount = total - subtotal - (markup_amount or 0)
+            surcharge_amount = total - subtotal - (markup_amount or 0) + (discount_amount or 0)
             totals_data.append(['', '', f'Surcharge ({surcharge_percent:.1f}%):', _money(surcharge_amount)])
     totals_data.append(['', '', 'Total:', _money(total)])
 
@@ -283,7 +286,10 @@ def build_pdf(document_title, business, client, items, total, footer_text,
     )
     story.append(Paragraph(_esc(tos_text).replace('\n', '<br/>'), styles['TOSCustom']))
 
-    if signature_enabled:
+    if accepted_line:
+        story.append(Spacer(1, 0.3 * inch))
+        story.append(Paragraph(f'<b>{_esc(accepted_line)}</b>', styles['Normal']))
+    elif signature_enabled:
         story.append(Spacer(1, 0.3 * inch))
         sig_table = Table([
             ['_' * 40, '', '_' * 20],
@@ -632,9 +638,13 @@ def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
         totals_rows = []
         if invoice_items and round(invoice_subtotal, 2) != round(invoice.total, 2):
             totals_rows.append(['Subtotal:', _money(invoice_subtotal)])
+            invoice_discount = getattr(invoice, 'discount_amount', 0) or 0
+            if invoice_discount:
+                from app.discounts import discount_label as _discount_label
+                totals_rows.append([_discount_label(invoice) + ':', '-' + _money(invoice_discount)])
             if invoice.surcharge_percent:
                 totals_rows.append([f'Surcharge ({invoice.surcharge_percent:.1f}%):',
-                                     _money(invoice.total - invoice_subtotal)])
+                                     _money(invoice.total - invoice_subtotal + invoice_discount)])
         totals_rows.append(['Total:', _money(invoice.total)])
         totals_table = Table(totals_rows, colWidths=[4.75 * inch, 2.0 * inch])
         totals_style = [

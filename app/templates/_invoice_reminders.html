@@ -1,0 +1,41 @@
+{# Automatic reminders panel for invoice_detail.html (app/invoice_reminders.py). #}
+<div class="panel reminder-panel" style="margin-top: 1rem;">
+  <div class="card-head">
+    <h3>Automatic Reminders</h3>
+    {% if invoice.send_reminders is not false %}<span class="badge badge-accent">On</span>{% else %}<span class="badge">Off</span>{% endif %}
+  </div>
+  {% if not business.invoice_reminders_enabled %}
+  <p class="reminder-note">Automatic reminders are switched off for the business — turn them on under <a href="{{ url_for('settings.settings', tab='email') }}">Settings → Email</a>.</p>
+  {% elif invoice.send_reminders is not false and not reminders_eligible %}
+  <p class="reminder-note">
+    {% if invoice.status in ('Paid', 'Cancelled') or invoice.balance_due <= 0 %}Nothing owing — no more reminders will be sent.
+    {% elif invoice.status == 'Draft' %}Reminders start once the invoice has been sent.
+    {% elif not invoice.due_date %}Set a due date to schedule reminders.
+    {% elif not invoice.client or not invoice.client.email %}The client has no email address on file.
+    {% else %}Not currently eligible for reminders.{% endif %}
+  </p>
+  {% endif %}
+
+  {% if reminder_schedule %}
+  <div class="reminder-list">
+    {% for row in reminder_schedule %}
+    <div class="list-row reminder-row">
+      <div>
+        <div class="list-row-title">{{ row.label }}{% if not row.scheduled %} <span class="list-row-sub">(no longer scheduled)</span>{% endif %}</div>
+        <div class="list-row-sub">{% if row.date %}{{ row.date.strftime('%d %b %Y') }}{% else %}No due date{% endif %}</div>
+      </div>
+      {% if row.reminder %}
+      <span class="badge badge-success" title="To {{ row.reminder.email or '' }}{% if row.reminder.amount_due is not none %} — ${{ '%.2f'|format(row.reminder.amount_due) }} owing{% endif %}">Sent {{ row.reminder.sent_at.strftime('%d %b %Y') }}</span>
+      {% else %}
+      <span class="list-row-sub">Not sent</span>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('main.toggle_invoice_reminders', invoice_id=invoice.id) }}" style="margin-top: 0.75rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn-sm {{ 'btn-secondary' if invoice.send_reminders is not false else '' }}">{{ 'Stop reminders for this invoice' if invoice.send_reminders is not false else 'Send reminders for this invoice' }}</button>
+  </form>
+</div>

@@ -1,31 +1,17 @@
-{# Featured customer testimonials. Expects `testimonials` (list of FeedbackSurvey)
-   and `rating` ((average, count) or None). Renders nothing if there are no
-   featured testimonials. #}
+{# Customer reviews strip (home + About). Expects `testimonials` (list of
+   testimonials.PublicReview), `rating` ((average, count) or None) and optionally
+   `review_count` (all published reviews, for the "See all" link). Renders nothing
+   if there are no reviews to show. #}
+{% from 'public/_review_card.html' import review_card, rating_line %}
 {% if testimonials %}
 <section class="pub-section">
   <h2 class="pub-section-title">What customers say</h2>
-  {% if rating %}
-  <p class="pub-section-subtitle pub-rating">
-    <span class="pub-stars" aria-hidden="true">{% for i in range(5) %}<i class="fa {{ 'fa-star' if rating[0] >= i + 0.75 else ('fa-star-half-o' if rating[0] >= i + 0.25 else 'fa-star-o') }}"></i>{% endfor %}</span>
-    <strong>{{ '%.1f'|format(rating[0]) }}</strong> average from {{ rating[1] }} customer review{{ 's' if rating[1] != 1 }}
-  </p>
-  {% endif %}
+  {% if rating %}{{ rating_line(rating) }}{% endif %}
   <div class="pub-testimonials">
-    {% for t in testimonials %}
-    <figure class="pub-testimonial">
-      {% if t.rating %}
-      <div class="pub-stars" aria-label="{{ t.rating }} out of 5 stars">{% for i in range(5) %}<i class="fa {{ 'fa-star' if i < t.rating else 'fa-star-o' }}" aria-hidden="true"></i>{% endfor %}</div>
-      {% endif %}
-      <blockquote>{{ t.comments|trim|truncate(320) }}</blockquote>
-      <figcaption>
-        <span class="avatar" aria-hidden="true">{{ t.public_name[:1] }}</span>
-        <span>
-          <strong>{{ t.public_name }}</strong>
-          <small>Verified customer</small>
-        </span>
-      </figcaption>
-    </figure>
-    {% endfor %}
+    {% for t in testimonials %}{{ review_card(t, 320) }}{% endfor %}
   </div>
+  {% if review_count %}
+  <p class="pub-reviews-more"><a href="{{ url_for('website.public_reviews') }}" class="pub-btn pub-btn-secondary">See all reviews ({{ review_count }}) <i class="fa fa-arrow-right" aria-hidden="true"></i></a></p>
+  {% endif %}
 </section>
 {% endif %}

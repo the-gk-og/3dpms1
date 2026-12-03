@@ -74,6 +74,9 @@ def run_migrations(db):
             'portal_enabled': 'BOOLEAN DEFAULT 0',
             'portal_sign_in_email_subject': 'VARCHAR(300)',
             'portal_sign_in_email_body_html': 'TEXT',
+            'postage_bands': 'TEXT',
+            'postage_packaging_g': 'FLOAT DEFAULT 150',
+            'notify_customer_message': 'BOOLEAN DEFAULT 1',
         },
         'filament': {
             'brand': 'VARCHAR(100)',
@@ -129,6 +132,10 @@ def run_migrations(db):
             'printer_id': 'INTEGER',
             'queue_position': 'INTEGER',
             'completed_at': 'DATETIME',
+            'shipping_carrier': 'VARCHAR(30)',
+            'tracking_number': 'VARCHAR(100)',
+            'shipped_at': 'DATE',
+            'shipped_notified_at': 'DATETIME',
         },
         'quote_item': {
             'item_type': "VARCHAR(20) DEFAULT 'print'",
@@ -163,8 +170,65 @@ def run_migrations(db):
             'featured': 'BOOLEAN DEFAULT 0',
         },
     }
+    # Accounting export / GST summary and automatic backups (admin tools).
+    column_migrations['business_settings'].update({
+        'gst_registered': 'BOOLEAN DEFAULT 0',
+        'backup_keep_count': 'INTEGER DEFAULT 14',
+    })
     # Deposits & part payments (the payment table itself comes from db.create_all()).
     column_migrations['invoice']['deposit_percent'] = 'FLOAT DEFAULT 0'
+    # Automatic invoice reminders (the invoice_reminder table comes from db.create_all()).
+    column_migrations['invoice']['send_reminders'] = 'BOOLEAN DEFAULT 1'
+    column_migrations['business_settings'].update({
+        'invoice_reminders_enabled': 'BOOLEAN DEFAULT 0',
+        'invoice_reminder_offsets': "VARCHAR(200) DEFAULT '-3,0,7'",
+        'invoice_reminder_message': 'TEXT',
+    })
+    # Accepting a quote online (public quote page).
+    column_migrations['quote'].update({
+        'accepted_at': 'DATETIME',
+        'accepted_name': 'VARCHAR(200)',
+        'accepted_ip': 'VARCHAR(64)',
+        'accepted_user_agent': 'VARCHAR(300)',
+        'accepted_version': 'VARCHAR(20)',
+    })
+    # Stripe Checkout settings + quote deposit rules (app/stripe_checkout.py).
+    column_migrations['business_settings'].update({
+        'stripe_publishable_key': 'VARCHAR(200)',
+        'stripe_checkout_enabled': 'BOOLEAN DEFAULT 1',
+        'stripe_card_fee_percent': 'FLOAT DEFAULT 0',
+        'deposit_percent_default': 'FLOAT DEFAULT 50',
+        'deposit_new_client_over': 'FLOAT DEFAULT 5',
+        'deposit_trusted_client_over': 'FLOAT DEFAULT 50',
+    })
+    # Discount codes (discount_code / discount_redemption tables come from db.create_all()).
+    for _t in ('quote', 'invoice'):
+        column_migrations[_t].update({
+            'discount_code': 'VARCHAR(40)',
+            'discount_kind': 'VARCHAR(10)',
+            'discount_value': 'FLOAT DEFAULT 0',
+        })
+    column_migrations['request']['discount_code'] = 'VARCHAR(40)'
+
+    # Spool QR labels / quick log (app/spool_log.py). spool_usage and failed_print
+    # tables come from db.create_all().
+    column_migrations['business_settings']['empty_spool_weight_g'] = 'FLOAT DEFAULT 250'
+    column_migrations.setdefault('filament_spool', {})['tare_weight_g'] = 'FLOAT'
+
+    # Bambu Lab LAN live status (the printer_status table comes from db.create_all()).
+    column_migrations.setdefault('printer', {}).update({
+        'bambu_enabled': 'BOOLEAN DEFAULT 0',
+        'bambu_ip': 'VARCHAR(64)',
+        'bambu_serial': 'VARCHAR(64)',
+        'bambu_access_code': 'TEXT',
+        'bambu_auto_status': 'BOOLEAN DEFAULT 1',
+    })
+
+    # Customer sign-in codes, sent alongside the link (app/portal.py).
+    column_migrations.setdefault('portal_login_token', {}).update({
+        'code_hash': 'VARCHAR(64)',
+        'code_attempts': 'INTEGER DEFAULT 0 NOT NULL',
+    })
 
     for table, columns in column_migrations.items():
         if table not in existing_tables:

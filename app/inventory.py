@@ -106,3 +106,48 @@ def low_stock_filaments(threshold_g):
     threshold = threshold_g if threshold_g is not None else 200
     low = [f for f in Filament.query.all() if f.total_remaining_g <= threshold]
     return sorted(low, key=lambda f: (f.total_remaining_g, f.name.lower()))
+
+
+def draw_from_spools(filament, grams, spool=None):
+    """Take ``grams`` of one colour off its spools — from ``spool`` first when one is
+    given (e.g. the spool that was on the printer), then the colour's other part-used
+    spools smallest-first, the same order deduct_filament_for_job uses.
+
+    Returns (usage, shortfall): usage is [{spool_id, filament_id, filament_name, grams}]
+    (the same shape as Job.filament_usage, so restore_usage can undo it) and shortfall
+    is the grams the spools couldn't cover. Caller commits."""
+    remaining = round(max(0.0, grams or 0.0), 2)
+    usage = []
+    if filament is None or remaining <= 0:
+        return usage, 0.0
+    others = sorted((s for s in filament.spools
+                     if s.weight_remaining_g > 0 and (spool is None or s.id != spool.id)),
+                    key=lambda s: (s.weight_remaining_g, s.id))
+    ordered = ([spool] if spool is not None and spool.weight_remaining_g > 0 else []) + others
+    for s in ordered:
+        if remaining <= 0:
+            break
+        take = round(min(s.weight_remaining_g, remaining), 2)
+        s.weight_remaining_g = round(s.weight_remaining_g - take, 2)
+        remaining = round(remaining - take, 2)
+        usage.append({'spool_id': s.id, 'filament_id': filament.id,
+                      'filament_name': filament.name, 'grams': take})
+    return usage, max(0.0, remaining)
+
+
+def restore_usage(usage):
+    """Put filament from a usage list (see draw_from_spools) back on its spools,
+    never above a spool's starting weight. Deleted spools are skipped. Returns
+    grams restored. Caller commits."""
+    restored = 0.0
+    for u in usage or []:
+        spool = FilamentSpool.query.get(u.get('spool_id'))
+        if spool is None:
+            continue
+        before = spool.weight_remaining_g
+        target = before + (u.get('grams') or 0)
+        if spool.initial_weight_g:
+            target = min(spool.initial_weight_g, target)
+        spool.weight_remaining_g = round(target, 2)
+        restored += spool.weight_remaining_g - before
+    return round(restored, 2)

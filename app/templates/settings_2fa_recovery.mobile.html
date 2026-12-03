@@ -1,0 +1,14 @@
+{% extends 'base.mobile.html' %}
+{% block page_title %}Recovery Codes{% endblock %}
+{% block content %}
+<div class="m-card">
+  <p style="margin-top: 0; font-size: 0.9rem;">
+    Save these somewhere safe. Each one signs you in once if you lose your authenticator app.
+    <strong>They won’t be shown again.</strong>
+  </p>
+  <ul class="recovery-codes">
+    {% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}
+  </ul>
+  <a href="{{ url_for('settings.settings', tab='users') }}" class="m-btn m-btn-primary">I’ve saved them</a>
+</div>
+{% endblock %}

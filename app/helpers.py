@@ -8,7 +8,7 @@ from email.message import EmailMessage
 import bleach
 import markdown as _markdown
 from flask import request, render_template as _flask_render_template
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from app.models import BusinessSettings, Quote, Invoice, Job, Request, AuditLog, FeedbackSurvey
 
@@ -225,14 +225,15 @@ def calculate_line_price(item_type, filament, weight_g, hardware_cost, print_tim
 
 
 def recalculate_quote_total(quote):
-    _, marked_subtotal = compute_marked_items(quote.items, quote.markup_percent)
-    quote.total = round(marked_subtotal * (1 + (quote.surcharge_percent or 0) / 100), 2)
+    # marked-up subtotal - discount code (app/discounts.py) + surcharge
+    from app.discounts import document_totals
+    quote.total = document_totals(quote)['total']
     return quote.total
 
 
 def recalculate_invoice_total(invoice):
-    _, marked_subtotal = compute_marked_items(invoice.items, invoice.markup_percent)
-    invoice.total = round(marked_subtotal * (1 + (invoice.surcharge_percent or 0) / 100), 2)
+    from app.discounts import document_totals
+    invoice.total = document_totals(invoice)['total']
     return invoice.total
 
 
@@ -385,6 +386,9 @@ def copy_quote_items_to_invoice(quote, invoice):
     invoice.surcharge_overrides = quote.surcharge_overrides
     invoice.markup_percent = quote.markup_percent
     invoice.show_markup_to_client = quote.show_markup_to_client
+    invoice.discount_code = quote.discount_code
+    invoice.discount_kind = quote.discount_kind
+    invoice.discount_value = quote.discount_value
     invoice.payment_method = quote.payment_method
     invoice.notes = quote.notes
     invoice.due_date = default_due_date()
@@ -556,7 +560,45 @@ def default_email_html(template_key, context, business):
             f'<p>Good news — your order <strong>{c.get("document_number","")}</strong> '
             f'({c.get("job_title","")}) is complete.</p>'
         )
+        from app.shipping import shipping_email_block
+        body += shipping_email_block(context)
         return _email_shell(business, f'Order {c.get("document_number","")} is ready', body)
+
+    if template_key == 'invoice_reminder':
+        # Scheduled reminders (app/invoice_reminders.py) — quotes the balance still
+        # owing, not the invoice total, since deposits/part payments may be in.
+        overdue, until = context.get('days_overdue'), context.get('days_until_due')
+        if overdue and str(overdue) != '0':
+            when = f'was due on <strong>{c.get("due_date","")}</strong> and is now <strong>{c["days_overdue"]} day{"s" if str(overdue) != "1" else ""} overdue</strong>'
+        elif until and str(until) != '0':
+            when = f'is due on <strong>{c.get("due_date","")}</strong> (in {c["days_until_due"]} day{"s" if str(until) != "1" else ""})'
+        else:
+            when = f'is due <strong>today</strong> ({c.get("due_date","")})'
+        paid_line = (
+            f'<p style="color:#6b7280;font-size:14px;">Invoice total ${c.get("total","")}, '
+            f'${c["amount_paid"]} already received — thank you.</p>'
+        ) if context.get('amount_paid') else ''
+        message = ''.join(
+            f'<p>{_esc(para).replace(chr(10), "<br>")}</p>'
+            for para in str(context.get('message') or '').replace('\r\n', '\n').split('\n\n') if para.strip()
+        )
+        link = context.get('invoice_link')
+        link_line = (
+            f'<p style="font-size:13px;color:#6b7280;">Or open your invoice here: '
+            f'<a href="{_esc(link)}">{_esc(link)}</a></p>'
+        ) if link else ''
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">Payment reminder</h2>'
+            f'<p>Hi {client_name},</p>'
+            f'<p>Just a reminder that invoice <strong>{c.get("document_number","")}</strong> {when}.</p>'
+            f'<p style="font-size:18px;margin:16px 0;">Amount owing: <strong>${c.get("balance_due","")}</strong></p>'
+            f'{paid_line}'
+            f'{message}'
+            f'<p>A copy of the invoice is attached. If you\u2019ve already paid, please ignore this email.</p>'
+            f'{_email_button(link, "View & Pay Invoice")}'
+            f'{link_line}'
+        )
+        return _email_shell(business, f'Payment reminder — {c.get("document_number","")} — ${c.get("balance_due","")} owing', body)
 
     if template_key == 'overdue_reminder':
         days = context.get('days_overdue')
@@ -612,6 +654,31 @@ def default_email_html(template_key, context, business):
             f'{_email_button(context.get("track_link"), "Track your order")}'
         )
         return _email_shell(business, f'Order {c.get("document_number","")} received', body)
+
+    if template_key == 'signed_quote_notification' and context.get('accepted_by'):
+        # Same switch and template as a signed upload, worded for an online acceptance.
+        version = f' (v{c.get("version","")})' if context.get('version') else ''
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">✅ Quote accepted online</h2>'
+            f'<p>Quote <strong>{c.get("document_number","")}</strong>{version} (${c.get("total","")}) was '
+            f'accepted online by <strong>{c.get("accepted_by","")}</strong> for {client_name}.</p>'
+            f'<p style="color:#6b7280;font-size:13px;">Accepted {c.get("uploaded_at","")}</p>'
+            f'{_email_button(context.get("dashboard_link"), "Open the quote")}'
+        )
+        return _email_shell(business, f'Quote {c.get("document_number","")} accepted online', body)
+
+    if template_key == 'quote_accepted':
+        version = f' (version {c.get("version","")})' if context.get('version') else ''
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">Thanks — your quote is accepted</h2>'
+            f'<p>Hi {client_name},</p>'
+            f'<p>This confirms that quote <strong>{c.get("document_number","")}</strong>{version} for '
+            f'<strong>${c.get("total","")}</strong> was accepted online by {c.get("accepted_by","")} '
+            f'on {c.get("accepted_at","")}.</p>'
+            f'<p>We\u2019ll be in touch shortly about next steps.</p>'
+            f'{_email_button(context.get("quote_link"), "View your quote")}'
+        )
+        return _email_shell(business, f'Quote {c.get("document_number","")} accepted', body)
 
     if template_key == 'signed_quote_notification':
         body = (
@@ -702,8 +769,11 @@ def default_email_html(template_key, context, business):
             f'<p>Use the button below to sign in to your {c.get("business_name","")} account. '
             f'The link works once and expires in {c.get("expires_minutes","30")} minutes.</p>'
             f'{_email_button(context.get("sign_in_link"), "Sign in")}'
-            f'<p style="color:#6b7280;font-size:13px;margin-top:24px;">If you didn\u2019t ask to sign in, '
-            f'you can ignore this email \u2014 nobody can get into your account without this link.</p>'
+            + (f'<p style="margin:20px 0 6px;">Or enter this code on the sign-in page:</p>'
+               f'<p style="margin:0 0 8px;font-size:28px;font-weight:700;letter-spacing:6px;color:#111827;">'
+               f'{escape(context.get("sign_in_code") or "")}</p>' if context.get('sign_in_code') else '')
+            + f'<p style="color:#6b7280;font-size:13px;margin-top:24px;">If you didn\u2019t ask to sign in, '
+            f'you can ignore this email \u2014 nobody can get into your account without this link or code.</p>'
         )
         return _email_shell(business, f'Your sign-in link for {c.get("business_name","")}', body)
 
@@ -800,6 +870,7 @@ OWNER_NOTIFICATIONS = (
     ('signed_quote', 'notify_signed_quote', 'A customer uploads a signed quote'),
     ('feedback', 'notify_feedback', 'A customer answers a feedback survey'),
     ('payments', 'notify_payments', 'A customer pays online — deposits, part payments and full payments'),
+    ('customer_message', 'notify_customer_message', 'A customer sends a message about their order'),
 )
 _OWNER_FLAGS = {event: flag for event, flag, _ in OWNER_NOTIFICATIONS}
 
@@ -967,6 +1038,8 @@ def send_job_complete_notification(job, business):
         'client_name': job.client.name, 'business_name': business.name or '',
         'document_number': job.client_number, 'job_title': job.title or '',
     }
+    from app.shipping import shipping_context
+    context.update(shipping_context(job))
     subject = render_email_template(business.job_complete_email_subject, context) or default_subject
     custom_html = render_email_template(business.job_complete_email_body_html, context, escape_html=True)
     html_body = custom_html or default_email_html('job_complete', context, business)
@@ -1064,11 +1137,42 @@ class TrackableOrder:
     that started life as a quote and never had a public Request (e.g. staff-created
     quotes for walk-ins/phone orders)."""
 
-    def __init__(self, client_number, title, tracking_status, created_at):
+    def __init__(self, client_number, title, tracking_status, created_at, source=None, job=None):
         self.client_number = client_number
         self.title = title
         self.tracking_status = tracking_status
         self.created_at = created_at
+        # The Request or Quote that matched — used for shipping details and the
+        # message thread (app/messages.py). None for hand-built instances.
+        self.source = source
+        self.job = job  # the job behind tracking_status, if any (for live progress)
+
+    @property
+    def jobs(self):
+        src = self.source
+        quote = getattr(src, 'quote', None) if src is not None and hasattr(src, 'request_number') else src
+        return [j for j in (getattr(quote, 'jobs', None) or []) if not j.archived]
+
+    @property
+    def shipments(self):
+        """Jobs with shipping details to show the customer."""
+        return [j for j in self.jobs if j.has_shipping_info]
+
+    @property
+    def live_progress(self):
+        """'Printing — 64%, about 2 h left' while the job is live on a Bambu printer
+        (see app/bambu.py), else None."""
+        if self.job is None:
+            return None
+        from app.bambu import customer_progress
+        return customer_progress(self.job)
+
+    @property
+    def live_percent(self):
+        if not self.live_progress:
+            return None
+        status = self.job.printer.live_status
+        return status.percent if status else None
 
 
 def _tracking_status_for_quote(quote):
@@ -1114,13 +1218,16 @@ def find_trackable_order(order_number, verify_method, contact_value):
 
     req = OrderRequest.query.filter(OrderRequest.reference_number.ilike(order_number)).first()
     if req and _contact_matches(req.client):
-        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at)
+        job = req.quote.jobs[0] if req.status == 'Converted' and req.quote and req.quote.jobs else None
+        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at, source=req, job=job)
 
     quote = Quote.query.filter(Quote.reference_number.ilike(order_number)).first()
     if quote and _contact_matches(quote.client):
         title = f'Order for {quote.client.name}' if quote.client else 'Order'
         return TrackableOrder(
             quote.client_number, title, _tracking_status_for_quote(quote), quote.created_at,
+            source=quote,
+            job=quote.jobs[0] if quote.jobs and not quote.archived else None,
         )
 
     return None
