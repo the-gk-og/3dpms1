@@ -1628,3 +1628,26 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 .mat-delete-btn:hover { color: var(--danger); background: var(--danger-soft); }
 .mat-delete-btn { color: var(--danger) !important; }
 .mat-delete-btn:hover { border-color: var(--danger) !important; }
+
+/* ==== Sliced file import ==== */
+.slicer-upload { display: flex; flex-direction: column; gap: 0.6rem; }
+.slicer-hint { font-size: 0.82rem; color: var(--text-muted); margin: 0 0 0.25rem; line-height: 1.45; }
+.slicer-hint code { font-size: 0.78rem; }
+.slicer-file { margin: 0 0 0.4rem; }
+.slicer-muted { color: var(--text-muted); }
+.slicer-small { font-size: 0.75rem; margin-top: 0.15rem; }
+.slicer-plate { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.9rem 1rem; margin: 1rem 0; }
+.slicer-plate-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.6rem; }
+.slicer-include { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; margin: 0; }
+.slicer-include input { width: auto; margin: 0; }
+.slicer-plate-stats { color: var(--text-muted); font-size: 0.88rem; white-space: nowrap; }
+.slicer-table { width: 100%; border-collapse: collapse; margin-top: 0.6rem; font-size: 0.88rem; }
+.slicer-table th, .slicer-table td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.slicer-table th { color: var(--text-muted); font-weight: 500; font-size: 0.78rem; }
+.slicer-table .num { text-align: right; white-space: nowrap; }
+.slicer-table select { width: auto; max-width: 100%; margin: 0; }
+.slicer-swatch { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid var(--border-strong); vertical-align: -0.12rem; margin: 0 0.35rem 0 0; }
+.slicer-pick { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.slicer-pick .slicer-swatch { margin: 0; flex: none; }
+.slicer-pick select { flex: 1 1 12rem; min-width: 0; }
+.slicer-actions { display: flex; gap: 0.6rem; align-items: center; margin-top: 1rem; }

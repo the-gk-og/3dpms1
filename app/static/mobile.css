@@ -662,3 +662,9 @@ input[type="color"] { padding: 0.2rem; height: 46px; width: 100%; }
 .swatch-presets button.is-active { box-shadow: 0 0 0 2px var(--bg-dark), 0 0 0 4px var(--accent); }
 .mm-danger { background: transparent; color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
 .mm-material-edit { margin: 0.5rem 0 0.25rem; }
+
+/* ==== Sliced file import ==== */
+.slicer-hint { font-size: 0.82rem; color: var(--text-muted); margin: 0.5rem 0; line-height: 1.45; }
+.slicer-upload-mobile .m-btn { width: 100%; }
+.slicer-m-row { border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.6rem; }
+.slicer-swatch { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid var(--border); vertical-align: -0.12rem; margin-right: 0.35rem; }

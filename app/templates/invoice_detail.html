@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_sliced_import_form.html' import sliced_import_form %}
 {% from '_item_form_fields.html' import item_type_fields %}
 {% from '_payment_fields.html' import payment_surcharge_fields %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
@@ -234,6 +235,11 @@
         {{ item_type_fields(filaments, business) }}
         <button type="submit">Add Item</button>
       </form>
+    </div>
+
+    <div class="panel" style="margin-top: 1rem;">
+      <h3 style="margin-top: 0;">Import from sliced file</h3>
+      {{ sliced_import_form(url_for('slicer_import.upload_invoice', doc_id=invoice.id)) }}
     </div>
 
     {% include '_invoice_payments.html' %}
