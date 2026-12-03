@@ -277,6 +277,12 @@ class Quote(db.Model):
     signed_copy_uploaded_at = db.Column(db.DateTime)
     notify_me = db.Column(db.Boolean, default=False)
     archived = db.Column(db.Boolean, default=False)
+    # Accepted online from the public quote page (typed name + tick box) — see public.py.
+    accepted_at = db.Column(db.DateTime)
+    accepted_name = db.Column(db.String(200))
+    accepted_ip = db.Column(db.String(64))
+    accepted_user_agent = db.Column(db.String(300))
+    accepted_version = db.Column(db.String(20))
     items = db.relationship('QuoteItem', backref='quote', lazy=True, cascade='all, delete-orphan')
 
     @property

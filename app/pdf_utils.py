@@ -42,7 +42,7 @@ def build_pdf(document_title, business, client, items, total, footer_text,
               notes='', logo_path=None, valid_until=None, due_date=None,
               markup_percent=0, markup_amount=0, surcharge_notes=None,
               payment_terms_font_size=9, tos_font_size=8,
-              amount_paid=None, balance_due=None):
+              amount_paid=None, balance_due=None, accepted_line=''):
     buffer = BytesIO()
     doc = SimpleDocTemplate(
         buffer, pagesize=letter,
@@ -283,7 +283,10 @@ def build_pdf(document_title, business, client, items, total, footer_text,
     )
     story.append(Paragraph(_esc(tos_text).replace('\n', '<br/>'), styles['TOSCustom']))
 
-    if signature_enabled:
+    if accepted_line:
+        story.append(Spacer(1, 0.3 * inch))
+        story.append(Paragraph(f'<b>{_esc(accepted_line)}</b>', styles['Normal']))
+    elif signature_enabled:
         story.append(Spacer(1, 0.3 * inch))
         sig_table = Table([
             ['_' * 40, '', '_' * 20],

@@ -172,6 +172,10 @@ def _quote_pdf_bytes(quote):
         valid_until=quote.valid_until,
         payment_terms_font_size=business.payment_terms_font_size or 9,
         tos_font_size=business.tos_font_size or 8,
+        accepted_line=(
+            f'Accepted online by {quote.accepted_name}, {quote.accepted_at.strftime("%d %B %Y")}'
+            + (f' (v{quote.accepted_version})' if quote.accepted_version and quote.accepted_version != (quote.version or '1') else '')
+        ) if quote.accepted_at else '',
     )
 
 

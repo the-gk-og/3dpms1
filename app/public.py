@@ -544,12 +544,134 @@ def upload_signed_quote(token):
         db.session.commit()
         _notify_signed_quote(business, quote, stored_name, safe_name, ext)
 
-        return render_template('upload_signed_quote.html', quote=quote, business=business, uploaded=True)
+        return render_template('upload_signed_quote.html', quote=quote, business=business, uploaded=True,
+                               **_quote_page_context(quote))
 
     return render_template(
         'upload_signed_quote.html', quote=quote, business=business,
-        uploaded=bool(quote.signed_copy_filename),
+        uploaded=bool(quote.signed_copy_filename), **_quote_page_context(quote),
     )
+
+
+# --- Accepting a quote online -------------------------------------------------------
+
+def _quote_page_context(quote):
+    """Customer-safe summary for the public quote page: the same line amounts the PDF
+    shows (markup baked in unless it's meant to be visible), never internal notes,
+    costs or filament details."""
+    from app.main import _items_and_totals_for_pdf
+    from datetime import date
+    items, subtotal, markup_percent, markup_amount = _items_and_totals_for_pdf(quote)
+    total = quote.total or 0
+    surcharge_amount = 0
+    if subtotal and quote.surcharge_percent:
+        surcharge_amount = round(total - subtotal - (markup_amount or 0), 2)
+    return {
+        'summary_items': [{'description': it['description'], 'line_total': it['line_total']} for it in items],
+        'summary_subtotal': subtotal,
+        'summary_markup_percent': markup_percent,
+        'summary_markup_amount': markup_amount,
+        'summary_surcharge_amount': surcharge_amount,
+        'past_valid_until': bool(quote.valid_until) and quote.valid_until < date.today(),
+        'can_accept_online': (not quote.accepted_at and quote.status in ('Draft', 'Sent')
+                              and not (quote.valid_until and quote.valid_until < date.today())),
+    }
+
+
+def _notify_quote_accepted(business, quote):
+    """Owner gets the usual signed-quote notification (same Settings switch), worded for
+    an online acceptance; the customer gets a short confirmation. Both best-effort."""
+    client_name = quote.client.name if quote.client else 'A client'
+    try:
+        context = {
+            'business_name': business.name or '', 'client_name': client_name,
+            'document_number': quote.client_number, 'total': f'{quote.total or 0:,.2f}',
+            'uploaded_at': quote.accepted_at.strftime('%d %B %Y, %I:%M %p UTC'),
+            'accepted_by': quote.accepted_name or '', 'version': quote.accepted_version or '',
+            'note': '',
+            'dashboard_link': url_for('main.quote_detail', quote_id=quote.id, _external=True),
+        }
+        default_subject = f'Quote accepted online — {quote.client_number} by {quote.accepted_name}'
+        subject = render_email_template(business.signed_quote_notification_email_subject, context) or default_subject
+        custom_html = render_email_template(business.signed_quote_notification_email_body_html, context, escape_html=True)
+        html_body = custom_html or default_email_html('signed_quote_notification', context, business)
+        notify_admin_new_submission(business, subject=subject, body_text=html_to_text(html_body),
+                                    html_body=html_body, event='signed_quote')
+    except Exception:
+        pass
+
+    to_email = quote.client.email if quote.client else None
+    if not to_email:
+        return
+    try:
+        context = {
+            'business_name': business.name or '', 'client_name': client_name,
+            'document_number': quote.client_number, 'total': f'{quote.total or 0:,.2f}',
+            'version': quote.accepted_version or '', 'accepted_by': quote.accepted_name or '',
+            'accepted_at': quote.accepted_at.strftime('%d %B %Y'),
+            'quote_link': url_for('public.upload_signed_quote', token=quote.upload_token, _external=True),
+        }
+        html_body = default_email_html('quote_accepted', context, business)
+        send_plain_email(business, to_email, f'Quote {quote.client_number} accepted — thank you',
+                         html_to_text(html_body), html_body=html_body)
+    except Exception:
+        pass
+
+
+@public_bp.route('/q/<token>/accept', methods=['POST'])
+@limiter.limit('10 per minute')
+def accept_quote_online(token):
+    """Accept a quote from the public quote page: typed full name + tick box. Records
+    who/when/which version; never overwrites an earlier acceptance."""
+    from datetime import date
+    quote = Quote.query.filter_by(upload_token=token).first()
+    if not quote:
+        abort(404)
+    back = redirect(url_for('public.upload_signed_quote', token=token))
+    if quote.accepted_at:
+        return back  # already accepted — the page shows the confirmation
+    if quote.valid_until and quote.valid_until < date.today():
+        flash('This quote has expired, so it can\'t be accepted online. Please get in touch and we\'ll send you an updated one.')
+        return back
+    if quote.status not in ('Draft', 'Sent'):
+        flash('This quote can no longer be accepted online. Please get in touch if you have any questions.')
+        return back
+
+    name = ' '.join((request.form.get('accepted_name') or '').split())[:200]
+    if len(name) < 2:
+        flash('Please type your full name to accept the quote.')
+        return back
+    if request.form.get('agree') != 'on':
+        flash('Please tick the box to confirm you accept the quote and the terms.')
+        return back
+
+    quote.accepted_at = datetime.utcnow()
+    quote.accepted_name = name
+    quote.accepted_ip = (request.remote_addr or '')[:64]
+    quote.accepted_user_agent = (request.headers.get('User-Agent') or '')[:300]
+    quote.accepted_version = quote.version or '1'
+    quote.notify_me = request.form.get('notify_me') == 'on'
+    quote.status = 'Accepted'
+    db.session.commit()
+    _notify_quote_accepted(get_business_settings(), quote)
+    return back
+
+
+@public_bp.route('/q/<token>/pdf')
+@limiter.limit('30 per minute')
+def quote_pdf_by_token(token):
+    """The same PDF the client was emailed, reachable from the public quote page."""
+    import io
+    from flask import send_file
+    from app.main import _quote_pdf_bytes, _safe_filename_part
+    quote = Quote.query.filter_by(upload_token=token).first()
+    if not quote:
+        abort(404)
+    name = _safe_filename_part(quote.client_number)
+    if quote.version:
+        name += f'-v{_safe_filename_part(quote.version)}'
+    return send_file(io.BytesIO(_quote_pdf_bytes(quote)), mimetype='application/pdf',
+                     as_attachment=False, download_name=f'{name}.pdf')
 
 
 @public_bp.route('/feedback/<token>', methods=['GET', 'POST'])
