@@ -150,6 +150,21 @@
     {% endif %}
 
     <div class="panel">
+      <div class="card-head">
+        <h3><i class="fa fa-exclamation-triangle" aria-hidden="true" style="color: var(--warning, #f59e0b);"></i> Failed prints</h3>
+        <a href="{{ url_for('filament.failures', job=job.id) }}">Log one</a>
+      </div>
+      {% for fp in job.failed_prints %}
+      <div class="list-row" style="cursor: default;">
+        <span>{{ fp.reason_label }} <span style="color: var(--text-muted); font-size: 0.8rem;">· {{ fp.failed_at.day }} {{ fp.failed_at.strftime('%b') }}{% if fp.grams_wasted %} · {{ '%g'|format(fp.grams_wasted) }}g{% endif %}</span></span>
+        <span class="list-row-amount">${{ '%.2f'|format(fp.waste_cost) }}</span>
+      </div>
+      {% else %}
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0;">None logged.</p>
+      {% endfor %}
+    </div>
+
+    <div class="panel">
       <h3 style="margin-top: 0;">Files</h3>
       <form method="post" action="{{ url_for('main.upload_job_files', job_id=job.id) }}" enctype="multipart/form-data" style="margin-bottom: 1rem;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

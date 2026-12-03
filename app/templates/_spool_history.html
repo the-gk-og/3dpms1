@@ -1,0 +1,15 @@
+{# Recent quick-log entries for a spool. Expects `history`. #}
+{% set kind_labels = {'usage': 'Used', 'weigh': 'Weighed', 'empty': 'Marked empty', 'failure': 'Failed print', 'restore': 'Put back'} %}
+{% if history %}
+<ul class="spool-history">
+  {% for h in history %}
+  <li>
+    <span class="spool-history-what">{{ kind_labels.get(h.kind, h.kind|title) }}{% if h.grams %} · {{ '%g'|format(h.grams) }}g{% endif %}{% if h.job %} · <a href="{{ url_for('main.job_detail', job_id=h.job.id) }}">{{ h.job.display_number }}</a>{% endif %}</span>
+    <span class="spool-history-when">{% if h.created_at %}{{ h.created_at.day }} {{ h.created_at.strftime('%b %H:%M') }}{% endif %}{% if h.remaining_after_g is not none %} · {{ '%g'|format(h.remaining_after_g) }}g left{% endif %}</span>
+    {% if h.note %}<span class="spool-history-note">{{ h.note }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="spool-history-empty">Nothing logged on this spool yet.</p>
+{% endif %}

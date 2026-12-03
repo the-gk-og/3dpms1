@@ -14,6 +14,7 @@
 </div>
 
 <a href="{{ url_for('filament.restock') }}" class="m-btn m-btn-secondary" style="display: block; text-align: center; margin-bottom: 0.75rem;">🛒 Restock list{% if low_stock_count %} ({{ low_stock_count }}){% endif %}</a>
+<a href="{{ url_for('filament.failures') }}" class="m-btn m-btn-secondary" style="display: block; text-align: center; margin-bottom: 0.75rem;">⚠️ Failed prints</a>
 
 <details class="m-card mm-details"{% if not materials %} open{% endif %}>
   <summary class="m-card-title">＋ Add a material type</summary>
@@ -87,7 +88,7 @@
         <input type="hidden" name="purchase_cost" value="{{ spool.purchase_cost }}">
         <input type="hidden" name="location" value="{{ spool.location or '' }}">
         <input type="hidden" name="notes" value="{{ spool.notes or '' }}">
-        <label>Spool {{ loop.index }}{% if spool.location %} · {{ spool.location }}{% endif %} — g left</label>
+        <label>Spool {{ loop.index }}{% if spool.location %} · {{ spool.location }}{% endif %} — g left · <a href="{{ url_for('filament.spool_log', spool_id=spool.id) }}">Quick log</a></label>
         <div style="display: flex; gap: 0.4rem;">
           <input type="number" step="1" name="weight_remaining_g" value="{{ '%.0f'|format(spool.weight_remaining_g) }}" style="flex: 1;">
           <button type="submit" class="m-btn m-btn-secondary m-btn-sm">Save</button>

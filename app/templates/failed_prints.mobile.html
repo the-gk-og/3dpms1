@@ -1,0 +1,33 @@
+{% extends 'base.mobile.html' %}
+{% block page_title %}Failed prints{% endblock %}
+{% block content %}
+{% set mobile = True %}
+<div class="m-card">
+  <div class="m-card-title" style="margin-bottom: 0.6rem;">Log a failed print</div>
+  {% include '_failed_print_form.html' %}
+</div>
+
+<div class="m-section-title">Recent failures · ${{ '%.2f'|format(total_cost) }}</div>
+{% for e in entries %}
+<div class="m-card">
+  <div class="m-card-row">
+    <div>
+      <div class="m-card-title">{{ e.reason_label }}</div>
+      <div class="m-card-sub">{{ e.failed_at.day }} {{ e.failed_at.strftime('%b %Y') }}{% if e.job %} · {{ e.job.display_number }}{% endif %}{% if e.printer %} · {{ e.printer.name }}{% endif %}</div>
+    </div>
+    <div class="m-card-amount">${{ '%.2f'|format(e.waste_cost) }}</div>
+  </div>
+  <div class="m-card-meta">
+    <span>{{ '%g'|format(e.grams_wasted) }}g{% if e.filament_name %} {{ e.filament_name }}{% endif %}</span>
+    {% if e.minutes_lost %}<span>{{ e.minutes_lost // 60 }}h {{ '%02d'|format(e.minutes_lost % 60) }}m lost</span>{% endif %}
+  </div>
+  {% if e.notes %}<div class="m-card-sub" style="margin-top: 0.4rem;">{{ e.notes }}</div>{% endif %}
+  <form method="post" action="{{ url_for('filament.delete_failure', failure_id=e.id) }}" onsubmit="return confirm('Remove this entry and put its filament back on the spools?')" style="margin-top: 0.5rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="m-btn m-btn-danger m-btn-sm">Remove</button>
+  </form>
+</div>
+{% else %}
+<div class="m-card"><div class="m-card-sub">No failed prints logged.</div></div>
+{% endfor %}
+{% endblock %}

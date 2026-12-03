@@ -174,6 +174,11 @@ def run_migrations(db):
         'accepted_version': 'VARCHAR(20)',
     })
 
+    # Spool QR labels / quick log (app/spool_log.py). spool_usage and failed_print
+    # tables come from db.create_all().
+    column_migrations['business_settings']['empty_spool_weight_g'] = 'FLOAT DEFAULT 250'
+    column_migrations.setdefault('filament_spool', {})['tare_weight_g'] = 'FLOAT'
+
     for table, columns in column_migrations.items():
         if table not in existing_tables:
             continue

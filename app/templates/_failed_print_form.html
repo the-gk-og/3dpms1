@@ -1,0 +1,47 @@
+{# Form for logging a failed print. Expects reasons, colours, printers, jobs; optional
+   preset_job / preset_spool / next_url, and `mobile` for the phone layout. #}
+{% set fcls = 'm-field' if mobile else '' %}
+<form method="post" action="{{ url_for('filament.add_failure') }}" class="failed-print-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <div class="{{ 'm-field-row' if mobile else 'form-grid-2' }}">
+    <div class="{{ fcls }}"><label>Reason
+      <select name="reason" required>
+        {% for key, label in reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select></label>
+    </div>
+    <div class="{{ fcls }}"><label>Date<input type="date" name="failed_on"></label></div>
+  </div>
+  <div class="{{ 'm-field-row' if mobile else 'form-grid-2' }}">
+    <div class="{{ fcls }}"><label>Job <span class="optional">(optional)</span>
+      <select name="job_id"><option value="">— none —</option>
+        {% for j in jobs %}<option value="{{ j.id }}"{% if preset_job == j.id %} selected{% endif %}>{{ j.display_number }} · {{ j.title }}</option>{% endfor %}
+      </select></label>
+    </div>
+    <div class="{{ fcls }}"><label>Printer <span class="optional">(defaults to the job's)</span>
+      <select name="printer_id"><option value="">—</option>
+        {% for p in printers %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+      </select></label>
+    </div>
+  </div>
+  <div class="{{ fcls }}"><label>Filament wasted — colour / spool
+    <select name="source">
+      <option value="">— don't deduct —</option>
+      {% for c in colours %}
+      <optgroup label="{{ c.name }} ({{ '%g'|format(c.total_remaining_g) }}g, ${{ '%.2f'|format(c.cost_per_kg) }}/kg)">
+        <option value="filament:{{ c.id }}">{{ c.name }} — any spool</option>
+        {% for s in c.spools %}<option value="spool:{{ s.id }}"{% if preset_spool == s.id %} selected{% endif %}>{{ c.name }} — spool #{{ s.id }} ({{ '%g'|format(s.weight_remaining_g) }}g{% if s.location %}, {{ s.location }}{% endif %})</option>{% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select></label>
+  </div>
+  <div class="{{ 'm-field-row' if mobile else 'form-grid-2' }}">
+    <div class="{{ fcls }}"><label>Grams wasted<input type="number" name="grams" step="0.1" min="0" inputmode="decimal" value="0"></label></div>
+    <div class="{{ fcls }}"><label>Time lost
+      <span class="failed-time"><input type="number" name="hours" min="0" step="1" value="0" aria-label="Hours"> h
+      <input type="number" name="minutes" min="0" max="59" step="1" value="0" aria-label="Minutes"> m</span></label>
+    </div>
+  </div>
+  <div class="{{ fcls }}"><label>Notes <span class="optional">(optional)</span><textarea name="notes" rows="2" placeholder="What happened, what you changed"></textarea></label></div>
+  <button type="submit" class="{{ 'm-btn m-btn-primary' if mobile else 'btn' }}"{% if mobile %} style="width: 100%;"{% endif %}>Log failed print</button>
+</form>

@@ -668,3 +668,17 @@ input[type="color"] { padding: 0.2rem; height: 46px; width: 100%; }
 .slicer-upload-mobile .m-btn { width: 100%; }
 .slicer-m-row { border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.6rem; }
 .slicer-swatch { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid var(--border); vertical-align: -0.12rem; margin-right: 0.35rem; }
+
+/* ===== Spool quick log & failed prints (spool-labels-fails) ===== */
+.m-spool-hero .spool-log-grams { font-size: 2.6rem; font-weight: 700; line-height: 1.1; margin: 0.6rem 0 0.4rem; font-variant-numeric: tabular-nums; }
+.m-spool-hero .spool-log-grams small { font-size: 0.95rem; font-weight: 500; color: var(--text-muted); margin-left: 0.25rem; }
+.m-spool-hero .spool-bar { height: 8px; border-radius: 4px; background: var(--bg-secondary); overflow: hidden; margin-bottom: 0.35rem; }
+.m-spool-hero .spool-bar-fill { height: 100%; background: var(--accent-solid, var(--accent)); }
+.spool-log-swatch { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 50%; vertical-align: -0.05em; }
+.spool-history { list-style: none; padding: 0; margin: 0; }
+.spool-history li { display: grid; gap: 0.1rem; padding: 0.5rem 0; border-top: 1px solid var(--border); font-size: 0.9rem; }
+.spool-history li:first-child { border-top: none; }
+.spool-history-when, .spool-history-note, .spool-history-empty { color: var(--text-muted); font-size: 0.8rem; margin: 0; }
+.failed-time { display: flex; align-items: center; gap: 0.35rem; }
+.failed-time input { width: 4.5rem; }
+/* ===== end spool-labels-fails ===== */

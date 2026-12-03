@@ -1,0 +1,51 @@
+{% extends 'base.mobile.html' %}
+{% block page_title %}Spool #{{ spool.id }}{% endblock %}
+{% block content %}
+{% set m = f.material_type %}
+<div class="m-card m-spool-hero">
+  <div class="m-card-row">
+    <div>
+      <div class="m-card-title"><span class="mm-swatch spool-log-swatch" style="background: {{ f.swatch }};"></span> {{ f.name }}</div>
+      <div class="m-card-sub">#{{ spool.id }}{% if (m and m.brand) or f.brand %} · {{ (m.brand if m and m.brand else f.brand) }}{% endif %}{% if spool.location %} · {{ spool.location }}{% endif %}</div>
+    </div>
+  </div>
+  <div class="spool-log-grams">{{ '%g'|format(spool.weight_remaining_g) }}<small>g left</small></div>
+  <div class="spool-bar"><div class="spool-bar-fill" style="width: {{ 100 - spool.used_percent }}%;"></div></div>
+  <div class="m-card-sub">of {{ '%g'|format(spool.initial_weight_g) }}g</div>
+</div>
+
+<form method="post" action="{{ url_for('filament.spool_log_use', spool_id=spool.id) }}" class="m-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="m-card-title" style="margin-bottom: 0.6rem;">Log usage</div>
+  <div class="m-field"><label>Grams used</label><input type="number" name="grams" step="0.1" min="0.1" inputmode="decimal" required></div>
+  <div class="m-field"><label>Job (optional)</label>
+    <select name="job_id"><option value="">— none —</option>
+      {% for j in jobs %}<option value="{{ j.id }}">{{ j.display_number }} · {{ j.title }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="m-field"><label>Note (optional)</label><input type="text" name="note" maxlength="200"></div>
+  <button type="submit" class="m-btn m-btn-primary" style="width: 100%;">Take off spool</button>
+</form>
+
+<form method="post" action="{{ url_for('filament.spool_log_weigh', spool_id=spool.id) }}" class="m-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="m-card-title" style="margin-bottom: 0.6rem;">Weigh it</div>
+  <div class="m-field-row">
+    <div class="m-field"><label>Scale reading (g)</label><input type="number" name="gross_g" step="1" min="0" inputmode="decimal" required></div>
+    <div class="m-field"><label>Empty spool (g)</label><input type="number" name="tare_g" step="1" min="0" inputmode="decimal" value="{{ '%g'|format(tare_g) }}"></div>
+  </div>
+  <div class="m-checkbox-field"><input type="checkbox" name="save_tare" id="save-tare"{% if spool.tare_weight_g is not none %} checked{% endif %}><label for="save-tare" style="margin: 0;">Remember for this spool (default {{ '%g'|format(default_tare_g) }}g)</label></div>
+  <button type="submit" class="m-btn m-btn-primary" style="width: 100%; margin-top: 0.6rem;">Set remaining</button>
+</form>
+
+<div class="m-field-row">
+  <form method="post" action="{{ url_for('filament.spool_log_empty', spool_id=spool.id) }}" onsubmit="return confirm('Mark this spool as empty?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="m-btn m-btn-danger" style="width: 100%;"{% if spool.weight_remaining_g <= 0 %} disabled{% endif %}>Mark empty</button>
+  </form>
+  <a href="{{ url_for('filament.failures', spool=spool.id) }}" class="m-btn m-btn-secondary" style="text-align: center;">Failed print</a>
+</div>
+
+<div class="m-section-title">Recent activity</div>
+<div class="m-card">{% include '_spool_history.html' %}</div>
+{% endblock %}

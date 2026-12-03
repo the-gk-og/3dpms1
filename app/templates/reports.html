@@ -146,6 +146,8 @@
 </div>
 {% endif %}
 
+{% if failures %}{% include '_failure_report.html' %}{% endif %}
+
 <p class="rpt-footnote">
   Material cost = filament grams × the filament's cost per kg, plus hardware on each line. Grams are the
   amounts actually taken off the spools when an invoice's job has been completed, otherwise the invoice's
