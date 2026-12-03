@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_message_thread.html' import owner_message_thread %}
 {% block page_title %}{{ req.display_number }}{% endblock %}
 {% block content %}
 <div class="layout-split-wide">
@@ -153,6 +154,7 @@
       </div>
       {% endif %}
     </div>
+    {{ owner_message_thread(owner_thread(request=req)) }}
   </div>
 
   <div>

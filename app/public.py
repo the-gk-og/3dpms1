@@ -170,6 +170,13 @@ def track_order():
         order = find_trackable_order(order_number, verify_method, contact_value)
         if not order:
             flash('No matching order found. Double-check your order number and details.')
+        else:
+            from app.messages import grant_track_access
+            grant_track_access(order)
+    elif request.args.get('ref'):
+        # Back from posting a message: show the order this browser already verified.
+        from app.messages import tracked_order
+        order = tracked_order(request.args.get('ref'))
 
     return render_template('public/track_order.html', business=business, order=order, searched=searched)
 

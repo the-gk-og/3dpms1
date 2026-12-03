@@ -128,6 +128,8 @@ def create_app(test_config=None):
     from app.slicer_import import slicer_import_bp
     from app.website import website_bp
     from app.discounts import discounts_bp
+    from app.shipping import shipping_bp
+    from app.messages import messages_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -145,6 +147,8 @@ def create_app(test_config=None):
     app.register_blueprint(slicer_import_bp)
     app.register_blueprint(website_bp)
     app.register_blueprint(discounts_bp)
+    app.register_blueprint(shipping_bp)
+    app.register_blueprint(messages_bp)
 
     with app.app_context():
         db.create_all()

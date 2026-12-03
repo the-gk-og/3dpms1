@@ -1,5 +1,6 @@
 {% extends 'public/public_base.html' %}
 {% from '_turnstile.html' import turnstile_widget, turnstile_script %}
+{% from 'public/_order_extras.html' import shipments_block, message_thread %}
 {% block title %}Track Your Order — {{ business.name or '3D Printing' }}{% endblock %}
 {% block head %}{{ turnstile_script(business) }}{% endblock %}
 {% block main_class %} narrow{% endblock %}
@@ -61,6 +62,10 @@
       Placed {{ order.created_at.strftime('%d %B %Y') if order.created_at else '—' }}
     </div>
   </div>
+  {{ shipments_block(order.jobs if order.source is defined and order.source else []) }}
+  {% if order.source is defined and order.source %}
+  {{ message_thread(customer_thread(tracked=order), url_for('messages.track_post'), business, with_turnstile=True) }}
+  {% endif %}
   {% elif searched %}
   <p style="color: var(--text-muted); font-size: 0.875rem; margin: 1.25rem 0 0; text-align: center;">
     Still stuck? <a href="{{ url_for('public.contact') }}">Get in touch</a> and we'll help you find it.

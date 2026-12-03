@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_message_thread.html' import owner_message_thread %}
 {% block page_title %}{{ job.display_number }}{% endblock %}
 {% block content %}
 <div class="layout-split-wide">
@@ -75,6 +76,31 @@
         <button type="submit" class="btn-sm">Save</button>
       </form>
 
+      <form method="post" action="{{ url_for('shipping.save_job_shipping', job_id=job.id) }}" class="ship-form" id="shipping">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="detail-label"><i class="fa fa-truck" aria-hidden="true"></i> Shipping
+          {% if job.shipped_notified_at %}<span class="badge badge-success" style="margin-left: 0.4rem;">Customer emailed {{ job.shipped_notified_at.strftime('%d %b') }}</span>{% endif %}
+        </div>
+        <div class="ship-fields">
+          <label>Carrier
+            <select name="shipping_carrier">
+              {% for key, label, _url in shipping_carriers %}
+              <option value="{{ key }}"{% if (job.shipping_carrier or 'auspost') == key %} selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label style="flex: 1; min-width: 12rem;">Tracking number<input type="text" name="tracking_number" value="{{ job.tracking_number or '' }}" maxlength="100" autocomplete="off" spellcheck="false"></label>
+          <label>Shipped<input type="date" name="shipped_at" value="{{ job.shipped_at.isoformat() if job.shipped_at else '' }}"></label>
+        </div>
+        <div class="ship-actions">
+          {% if job.tracking_url %}<a href="{{ job.tracking_url }}" target="_blank" rel="noopener noreferrer" class="ship-link">Track parcel &#8599;</a>{% endif %}
+          {% if job.package_status not in ('Shipped', 'Delivered') %}
+          <label class="msg-check"><input type="checkbox" name="mark_shipped" value="1"> Mark as shipped{% if not job.shipped_notified_at %} &amp; email the customer{% endif %}</label>
+          {% endif %}
+          <button type="submit" class="btn-sm btn-secondary">Save shipping</button>
+        </div>
+      </form>
+
       <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
         <div class="detail-label">Notes</div>
         <div class="md-content" style="margin-top: 0.25rem; font-size: 0.9rem;">
@@ -116,6 +142,7 @@
         </form>
       </div>
     </div>
+    {{ owner_message_thread(owner_thread(job=job)) }}
   </div>
 
   <div style="display: grid; gap: 1.25rem; align-content: start;">

@@ -2026,3 +2026,19 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .order-discount-msg.is-error { color: #dc2626; }
 .pub-estimate-discount .num { color: #16a34a; }
 .qa-discount dd { color: #16a34a; }
+/* ==== Shipping & order messages (app/shipping.py, app/messages.py) ==== */
+.order-shipping h2 .fa, .order-messages h2 .fa { color: var(--accent); margin-right: 0.3rem; }
+.order-shipment {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); margin-bottom: 0.6rem;
+}
+.order-tracking-no { font-size: 0.875rem; color: var(--text-muted); margin-top: 0.2rem; overflow-wrap: anywhere; }
+.pub-track-result + .order-shipping, .pub-track-result ~ .order-messages { margin-top: 1.5rem; }
+.order-msg-thread { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.order-msg { padding: 0.7rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--border); max-width: 88%; }
+.order-msg.theirs { background: var(--bg-secondary); justify-self: start; }
+.order-msg.mine { background: var(--accent-soft); justify-self: end; }
+.order-msg-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
+.order-msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.order-msg-form textarea { width: 100%; box-sizing: border-box; }

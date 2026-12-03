@@ -1,5 +1,6 @@
 {% extends 'public/public_base.html' %}
 {% from 'portal/_macros.html' import progress, status_badge, order_kind, invoice_row, quote_row, job_row %}
+{% from 'public/_order_extras.html' import shipments_block, message_thread %}
 {% block title %}{{ order.client_number }} — {{ business.name or '3D Printing' }}{% endblock %}
 {% block main_class %} narrow{% endblock %}
 {% block content %}
@@ -20,6 +21,8 @@
     Placed {{ order.created_at.strftime('%d %B %Y') if order.created_at else '—' }}
   </div>
 </div>
+
+{{ shipments_block(jobs or []) }}
 
 {% if quote or invoices or jobs %}
 <section class="portal-section">
@@ -45,6 +48,8 @@
     {% if data.shipping_address %}<div><dt>Ship to</dt><dd class="v portal-text">{{ data.shipping_address }}</dd></div>{% endif %}
     {% if data.notes %}<div><dt>Notes</dt><dd class="v portal-text">{{ data.notes }}</dd></div>{% endif %}
   </dl>
-  <p class="portal-fine">Need to change something? <a href="{{ url_for('public.contact') }}">Send us a message</a> and quote {{ order.client_number }}.</p>
+  <p class="portal-fine">Need to change something? <a href="#messages">Send us a message</a> below.</p>
 </section>
+
+{{ message_thread(customer_thread(order=order), url_for('messages.portal_post', order_id=order.id), business) }}
 {% endblock %}
