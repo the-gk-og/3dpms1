@@ -1,0 +1,14 @@
+{# "Import from sliced file" upload form — used on quote and invoice detail pages. #}
+{% macro sliced_import_form(action_url, mobile=False) %}
+<form method="post" action="{{ action_url }}" enctype="multipart/form-data" class="slicer-upload{% if mobile %} slicer-upload-mobile{% endif %}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p class="slicer-hint">Slice in Bambu Studio, then upload the sliced project (<code>.gcode.3mf</code>, or a <code>.3mf</code> saved after slicing) or a <code>.gcode</code> to add lines with the exact grams and print time. You'll review it before anything is added.</p>
+  {% if mobile %}
+  <div class="m-field"><input type="file" name="sliced_file" accept=".3mf,.gcode" required></div>
+  <button type="submit" class="m-btn m-btn-secondary">Read sliced file</button>
+  {% else %}
+  <input type="file" name="sliced_file" accept=".3mf,.gcode" required>
+  <button type="submit" class="btn-secondary">Read sliced file</button>
+  {% endif %}
+</form>
+{% endmacro %}

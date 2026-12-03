@@ -1,0 +1,56 @@
+{% extends 'base.mobile.html' %}
+{% block page_title %}Import sliced file{% endblock %}
+{% block content %}
+<div class="m-card">
+  <div class="m-card-title">{{ filename }}</div>
+  <div class="m-card-sub">{{ plates|length }} plate{{ 's' if plates|length != 1 }} → {{ doc_number }} · nothing added yet</div>
+  <p class="slicer-hint">
+    Each plate becomes a 3D print line with the slicer's grams and time. Multi-colour plates get one
+    line per filament; the print time goes on the first line only so it isn't billed twice.
+    Check the inventory colour picked for each filament.
+  </p>
+</div>
+
+<form method="post" action="{{ confirm_url }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="payload" value="{{ payload }}">
+
+  {% for entry in plates %}
+  {% set pi = loop.index0 %}
+  {% set plate = entry.plate %}
+  <div class="m-card slicer-plate">
+    <div class="m-checkbox-field">
+      <label><input type="checkbox" name="include_{{ pi }}" value="1" checked> Plate {{ plate.index }}{% if plate.name %} · {{ plate.name }}{% endif %}</label>
+    </div>
+    <div class="m-card-sub">{{ "%.2f"|format(plate.print_hours) }} h · {{ "%.2f"|format(plate.total_grams) }} g</div>
+    <div class="m-field"><label>Description</label><input type="text" name="description_{{ pi }}" value="{{ entry.description }}" maxlength="180"></div>
+    {% for row in entry.rows %}
+    <div class="slicer-m-row">
+      <div class="m-card-row">
+        <span><span class="slicer-swatch" style="background: {{ row.use.color_hex or 'transparent' }};"></span>{{ row.use.type or 'Unknown' }}</span>
+        <span>{{ "%.2f"|format(row.use.grams) }} g{% if loop.first %} · {{ "%.2f"|format(plate.print_hours) }} h{% endif %}</span>
+      </div>
+      <div class="m-field">
+        <label>Inventory colour{% if row.quality == 'similar' %} (similar material){% elif row.quality == 'colour' %} — no matching material, check{% endif %}</label>
+        <select name="filament_{{ pi }}_{{ loop.index0 }}">
+          <option value="">None (no material charge)</option>
+          {% for group in filaments|groupby('material') %}
+          <optgroup label="{{ group.grouper or 'Other' }}">
+            {% for f in group.list %}
+            <option value="{{ f.id }}"{% if row.match and row.match.id == f.id %} selected{% endif %}>{{ f.color or f.name }} — ${{ "%.2f"|format(f.sell_price_per_kg) }}/kg</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    {% else %}
+    <div class="m-card-sub">No filament usage recorded — a time-only line will be added.</div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  <button type="submit" class="m-btn m-btn-primary">Add lines to {{ doc_number }}</button>
+  <a href="{{ detail_url }}" class="m-btn m-btn-secondary" style="margin-top: 0.6rem;">Cancel</a>
+</form>
+{% endblock %}
