@@ -1134,7 +1134,7 @@ class TrackableOrder:
     that started life as a quote and never had a public Request (e.g. staff-created
     quotes for walk-ins/phone orders)."""
 
-    def __init__(self, client_number, title, tracking_status, created_at, source=None):
+    def __init__(self, client_number, title, tracking_status, created_at, source=None, job=None):
         self.client_number = client_number
         self.title = title
         self.tracking_status = tracking_status
@@ -1142,6 +1142,7 @@ class TrackableOrder:
         # The Request or Quote that matched — used for shipping details and the
         # message thread (app/messages.py). None for hand-built instances.
         self.source = source
+        self.job = job  # the job behind tracking_status, if any (for live progress)
 
     @property
     def jobs(self):
@@ -1153,6 +1154,22 @@ class TrackableOrder:
     def shipments(self):
         """Jobs with shipping details to show the customer."""
         return [j for j in self.jobs if j.has_shipping_info]
+
+    @property
+    def live_progress(self):
+        """'Printing — 64%, about 2 h left' while the job is live on a Bambu printer
+        (see app/bambu.py), else None."""
+        if self.job is None:
+            return None
+        from app.bambu import customer_progress
+        return customer_progress(self.job)
+
+    @property
+    def live_percent(self):
+        if not self.live_progress:
+            return None
+        status = self.job.printer.live_status
+        return status.percent if status else None
 
 
 def _tracking_status_for_quote(quote):
@@ -1198,7 +1215,8 @@ def find_trackable_order(order_number, verify_method, contact_value):
 
     req = OrderRequest.query.filter(OrderRequest.reference_number.ilike(order_number)).first()
     if req and _contact_matches(req.client):
-        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at, source=req)
+        job = req.quote.jobs[0] if req.status == 'Converted' and req.quote and req.quote.jobs else None
+        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at, source=req, job=job)
 
     quote = Quote.query.filter(Quote.reference_number.ilike(order_number)).first()
     if quote and _contact_matches(quote.client):
@@ -1206,6 +1224,7 @@ def find_trackable_order(order_number, verify_method, contact_value):
         return TrackableOrder(
             quote.client_number, title, _tracking_status_for_quote(quote), quote.created_at,
             source=quote,
+            job=quote.jobs[0] if quote.jobs and not quote.archived else None,
         )
 
     return None

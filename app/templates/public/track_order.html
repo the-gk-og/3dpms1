@@ -57,6 +57,11 @@
       {% endfor %}
     </ol>
     {% endif %}
+    {% set live = order.live_progress %}
+    {% if live %}
+    <div class="pub-track-live"><i class="fa fa-print" aria-hidden="true"></i> {{ live }}</div>
+    {% if order.live_percent is not none %}<div class="pub-track-live-bar" role="progressbar" aria-label="Print progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ order.live_percent }}"><span style="width: {{ order.live_percent }}%;"></span></div>{% endif %}
+    {% endif %}
     <div class="pub-track-meta">
       <i class="fa fa-calendar-o" aria-hidden="true"></i>
       Placed {{ order.created_at.strftime('%d %B %Y') if order.created_at else '—' }}

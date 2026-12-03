@@ -1,0 +1,33 @@
+{# Live Bambu status card for one printer — rendered on the Printers page and
+   re-rendered by printers.live_json for auto-refresh. Expects `printer`, `live`. #}
+<div class="printer-live is-{{ (live.state or 'none')|lower }}{% if not live.fresh %} is-stale{% endif %}">
+  <div class="printer-live-top">
+    <span class="printer-live-state"><span class="printer-live-dot" aria-hidden="true"></span>{{ live.label if live.fresh or not live.state else 'Offline' }}</span>
+    {% if live.printing and live.percent is not none %}<strong class="printer-live-pct">{{ live.percent }}%</strong>{% endif %}
+  </div>
+  {% if live.printing %}
+  <div class="printer-live-bar" role="progressbar" aria-label="Print progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ live.percent or 0 }}"><span style="width: {{ live.percent or 0 }}%;"></span></div>
+  <div class="printer-live-meta">
+    {% if live.remaining_text %}<span>{{ live.remaining_text }} left</span>{% endif %}
+    {% if live.eta %}<span>done ~{{ live.eta }}</span>{% endif %}
+    {% if live.layer and live.total_layers %}<span>layer {{ live.layer }}/{{ live.total_layers }}</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if live.file_name and (live.printing or live.state in ('FINISH', 'FAILED')) %}<div class="printer-live-file" title="{{ live.file_name }}"><i class="fa fa-file-o" aria-hidden="true"></i> {{ live.file_name }}</div>{% endif %}
+  {% if live.job %}<div class="printer-live-file"><i class="fa fa-briefcase" aria-hidden="true"></i> <a href="{{ url_for('main.job_detail', job_id=live.job.id) }}">{{ live.job.display_number }}</a> · {{ live.job.title }}</div>{% endif %}
+  {% if live.fresh and (live.nozzle_temp is not none or live.bed_temp is not none) %}
+  <div class="printer-live-temps">
+    {% if live.nozzle_temp is not none %}<span title="Nozzle">Nozzle {{ '%.0f'|format(live.nozzle_temp) }}°{% if live.nozzle_target %}/{{ '%.0f'|format(live.nozzle_target) }}°{% endif %}</span>{% endif %}
+    {% if live.bed_temp is not none %}<span title="Bed">Bed {{ '%.0f'|format(live.bed_temp) }}°{% if live.bed_target %}/{{ '%.0f'|format(live.bed_target) }}°{% endif %}</span>{% endif %}
+    {% if live.chamber_temp %}<span title="Chamber">Chamber {{ '%.0f'|format(live.chamber_temp) }}°</span>{% endif %}
+  </div>
+  {% endif %}
+  {% if not live.configured %}
+  <div class="printer-live-note">Live status needs the IP address, serial number and access code.</div>
+  {% elif not live.state %}
+  <div class="printer-live-note">No report yet — press refresh, or run <code>flask printers-watch</code>.</div>
+  {% elif not live.fresh %}
+  <div class="printer-live-note">Last report {{ live.age_text }}.</div>
+  {% endif %}
+  {% if live.last_error %}<div class="printer-live-error"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> {{ live.last_error }}</div>{% endif %}
+</div>

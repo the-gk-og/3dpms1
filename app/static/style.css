@@ -1770,3 +1770,26 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 .rpt-fail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; }
 .rpt-fail-grid h4 { margin: 0 0 0.4rem; font-size: 0.9rem; }
 /* ===== end spool-labels-fails ===== */
+/* ==== Bambu Lab live printer status (printers page) ==== */
+.printer-live-slot { margin-top: 0.75rem; }
+.printer-live { border: 1px solid var(--border); border-radius: 10px; padding: 0.65rem 0.75rem; font-size: 0.85rem; display: grid; gap: 0.4rem; }
+.printer-live-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.printer-live-state { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.printer-live-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--text-muted); flex: none; }
+.printer-live.is-running .printer-live-dot, .printer-live.is-prepare .printer-live-dot { background: var(--success); }
+.printer-live.is-pause .printer-live-dot { background: var(--warning); }
+.printer-live.is-failed .printer-live-dot { background: var(--danger); }
+.printer-live.is-finish .printer-live-dot { background: var(--accent); }
+.printer-live.is-stale .printer-live-dot { background: var(--text-muted); opacity: 0.5; }
+.printer-live-pct { font-variant-numeric: tabular-nums; }
+.printer-live-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.printer-live-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.4s ease; }
+.printer-live.is-pause .printer-live-bar > span { background: var(--warning); }
+.printer-live-meta, .printer-live-temps { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; color: var(--text-muted); font-size: 0.8rem; }
+.printer-live-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 0.8rem; }
+.printer-live-note { color: var(--text-muted); font-size: 0.78rem; }
+.printer-live-error { color: var(--danger); font-size: 0.78rem; }
+.printer-live-refresh { margin-top: 0.35rem; }
+.printer-live-refresh .link-btn { font-size: 0.8rem; }
+.printer-bambu-fields { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.75rem; margin: 0.5rem 0 0.75rem; display: grid; gap: 0.5rem; min-width: 0; }
+.printer-bambu-fields legend { font-size: 0.8rem; font-weight: 600; padding: 0 0.3rem; }

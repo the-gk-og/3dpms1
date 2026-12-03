@@ -2042,3 +2042,7 @@ form.pub-form.order-layout { gap: 1.5rem; }
 .order-msg-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
 .order-msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .order-msg-form textarea { width: 100%; box-sizing: border-box; }
+/* ==== Bambu Lab live printer status (order tracking) ==== */
+.pub-track-live { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.85rem; font-weight: 600; }
+.pub-track-live-bar { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 0.4rem; }
+.pub-track-live-bar > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }

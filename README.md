@@ -61,6 +61,12 @@ python run.py
 - Customer order-status email notifications, opt-in from the order form, quote upload page,
   or manually per-invoice
 - Client tracking and a jobs board
+- Live status from Bambu Lab printers over the LAN (progress, ETA, temperatures) on the
+  Printers page and the customer tracking page, optionally moving the printer's job to
+  Printing / Post-Processing automatically. Set the printer's IP, serial and LAN access code
+  under Printers > edit, then run `flask printers-watch` as a separate long-running process
+  (see the commented `printer-watch` service in docker-compose.yml) — or just use
+  "Refresh now". The machine running it must reach the printer on port 8883.
 
 ## Test
 ```bash

@@ -311,6 +311,20 @@ def _register_cli(app):
             except Exception:
                 pass  # best-effort — the reminders themselves already went out
 
+    @app.cli.command('printers-watch')
+    def printers_watch():
+        """Keep a live MQTT connection to every Bambu Lab printer that has live
+        status turned on (Printers page > edit printer) and store its state, moving
+        jobs to Printing / Post-Processing if that's enabled for the printer. Runs
+        until stopped; a second copy exits straight away (file lock in the instance
+        folder). Run it as its own service on a machine that can reach the printers'
+        LAN IPs — see app/bambu.py."""
+        from app.bambu import run_watcher
+        try:
+            run_watcher(app, echo=click.echo)
+        except KeyboardInterrupt:
+            pass
+
     @app.cli.command('send-feedback-surveys')
     @click.option('--dry-run', is_flag=True, help='List what would be sent without actually emailing anyone.')
     @click.option('--base-url', envvar='PUBLIC_BASE_URL', default=None,
