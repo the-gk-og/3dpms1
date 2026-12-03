@@ -124,8 +124,8 @@
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <div>
             <div class="detail-label">Pay with Stripe</div>
-            {% if not business.stripe_secret_key %}
-            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">Stripe isn\u2019t configured for this site yet \u2014 set it up under Settings \u2192 Payment Details.</div>
+            {% if not stripe_ready(business) %}
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">Online card payments are off or not set up — see Settings → Payment Details.</div>
             {% elif invoice.status == 'Paid' %}
             <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">This invoice is already paid.</div>
             {% elif invoice.stripe_enabled %}

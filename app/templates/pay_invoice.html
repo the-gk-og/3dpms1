@@ -42,6 +42,9 @@
       {% endif %}
       {% endif %}
     </div>
+    {% if cancelled %}
+    <div class="pub-flash warn">Payment cancelled — nothing was charged. You can try again below whenever you're ready.</div>
+    {% endif %}
     {% if error %}
     <div class="pub-flash warn" style="margin-bottom: 0;">{{ error }}</div>
     {% elif choose %}

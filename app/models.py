@@ -125,6 +125,15 @@ class BusinessSettings(db.Model):
     portal_enabled = db.Column(db.Boolean, default=False)
     portal_sign_in_email_subject = db.Column(db.String(300))
     portal_sign_in_email_body_html = db.Column(db.Text)
+    # Online card payments via Stripe Checkout (see app/stripe_checkout.py). The switch's
+    # NULL counts as on, so installs that already saved a secret key keep their Pay links.
+    stripe_publishable_key = db.Column(db.String(200))
+    stripe_checkout_enabled = db.Column(db.Boolean, default=True)
+    stripe_card_fee_percent = db.Column(db.Float, default=0.0)  # optional fee passed to the customer
+    # Deposit rules for quotes accepted online: new customers over $X, returning over $Y
+    deposit_percent_default = db.Column(db.Float, default=50.0)
+    deposit_new_client_over = db.Column(db.Float, default=5.0)
+    deposit_trusted_client_over = db.Column(db.Float, default=50.0)
 
 
 class Material(db.Model):

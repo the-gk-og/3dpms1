@@ -30,6 +30,7 @@ from app.inventory import (
     deduct_filament_for_job, restore_filament_for_job, describe_deduction, low_stock_filaments,
 )
 from app.job_schedule import parse_due_date, due_soon_jobs, assign_to_printer
+from app.stripe_checkout import stripe_ready
 
 main_bp = Blueprint('main', __name__, url_prefix='/dash')
 
@@ -192,7 +193,7 @@ def _invoice_pdf_bytes(invoice):
         logo_path = current_app.root_path + '/static/uploads/' + business.logo_path
 
     payment_details = build_payment_details(business)
-    if business.stripe_secret_key and invoice.stripe_enabled and invoice.status != 'Paid' and invoice.pay_token:
+    if stripe_ready(business) and invoice.stripe_enabled and invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token:
         pay_url = url_for('public.pay_invoice', token=invoice.pay_token, _external=True)
         payment_details.append(f'Pay online now: {pay_url}')
 
@@ -249,7 +250,7 @@ def send_invoice_reminder(invoice, business=None):
         'due_date': invoice.due_date.strftime('%d %B %Y') if invoice.due_date else '',
         'days_overdue': str(max(days_overdue, 0)),
     }
-    if business.stripe_secret_key and invoice.stripe_enabled and invoice.status != 'Paid' and invoice.pay_token:
+    if stripe_ready(business) and invoice.stripe_enabled and invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token:
         context['pay_link'] = url_for('public.pay_invoice', token=invoice.pay_token, _external=True)
 
     subject = render_email_template(business.overdue_reminder_email_subject, context) or default_subject
@@ -1146,7 +1147,7 @@ def generate_invoice_email(invoice_id):
             'due_date': invoice.due_date.strftime('%d %B %Y') if invoice.due_date else '',
             'version': invoice.version or '1',
         }
-        if business.stripe_secret_key and invoice.stripe_enabled and invoice.status != 'Paid' and invoice.pay_token:
+        if stripe_ready(business) and invoice.stripe_enabled and invoice.status not in ('Paid', 'Cancelled') and invoice.pay_token:
             context['pay_link'] = url_for('public.pay_invoice', token=invoice.pay_token, _external=True)
         if invoice.version and invoice.version != '1':
             default_subject = f'{default_subject} (v{invoice.version})'

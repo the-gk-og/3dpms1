@@ -49,6 +49,16 @@
       <h1>Quote accepted</h1>
       <p>Thanks{% if quote.accepted_name %}, {{ quote.accepted_name }}{% endif %} — you accepted quote {{ quote.client_number }} (version {{ quote.accepted_version or '1' }}) on {{ quote.accepted_at.strftime('%d %B %Y') }}.
         {{ business.name or 'We' }} will be in touch shortly about next steps.</p>
+      {% if deposit_state == 'due' %}
+      <form method="post" action="{{ url_for('public.pay_quote_deposit', token=quote.upload_token) }}" class="qa-deposit">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p>A {{ '%g'|format(deposit_percent) }}% deposit of <strong>${{ '{:,.2f}'.format(deposit_amount) }}</strong> is needed before we start printing.</p>
+        <button type="submit" class="pub-btn pub-btn-lg pub-btn-block"><i class="fa fa-credit-card" aria-hidden="true"></i> Pay deposit now</button>
+        <p class="qa-fine"><i class="fa fa-lock" aria-hidden="true"></i> Secure card payment via Stripe. You can also pay by any method on your quote.</p>
+      </form>
+      {% elif deposit_state == 'paid' %}
+      <p class="qa-note"><i class="fa fa-check" aria-hidden="true"></i> Payment received — thank you.</p>
+      {% endif %}
       {% if quote.accepted_version and quote.version and quote.accepted_version != quote.version %}
       <p class="qa-note">This quote has since been updated to version {{ quote.version }}. If you'd like to go ahead with the new version, please <a href="{{ url_for('public.contact') }}">get in touch</a>.</p>
       {% endif %}

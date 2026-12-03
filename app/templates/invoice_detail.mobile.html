@@ -74,8 +74,8 @@
 
   <hr class="m-divider">
   <div class="m-card-sub" style="margin-bottom: 0.3rem;">Pay with Stripe</div>
-  {% if not business.stripe_secret_key %}
-  <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Stripe isn\u2019t configured for this site yet.</p>
+  {% if not stripe_ready(business) %}
+  <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">Online card payments are off or not set up.</p>
   {% elif invoice.status == 'Paid' %}
   <p style="margin: 0; font-size: 0.8rem; color: var(--text-muted);">This invoice is already paid.</p>
   {% else %}

@@ -25,6 +25,38 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+
+def _float_field(name, default, lo=0.0, hi=None):
+    try:
+        value = float(request.form.get(name) or default)
+    except (TypeError, ValueError):
+        value = default
+    value = max(value, lo)
+    return min(value, hi) if hi is not None else value
+
+
+def _save_stripe_checkout_settings(business):
+    """Online card payments (Stripe Checkout) part of the Payment tab. Keys are never
+    echoed back to the page — the template only shows a masked hint."""
+    from app.stripe_checkout import key_mode
+    if 'stripe_checkout_form' in request.form:  # hidden marker: an unticked box sends nothing
+        business.stripe_checkout_enabled = request.form.get('stripe_checkout_enabled') == 'on'
+    if 'stripe_publishable_key' in request.form:
+        business.stripe_publishable_key = (request.form.get('stripe_publishable_key') or '').strip()[:200] or None
+    if request.form.get('clear_stripe_keys') == 'on':
+        business.stripe_secret_key = None
+        business.stripe_webhook_secret = None
+    business.stripe_card_fee_percent = _float_field('stripe_card_fee_percent', 0.0, hi=20.0)
+    business.deposit_percent_default = _float_field('deposit_percent_default', 50.0, hi=100.0)
+    business.deposit_new_client_over = _float_field('deposit_new_client_over', 5.0)
+    business.deposit_trusted_client_over = _float_field('deposit_trusted_client_over', 50.0)
+    secret = business.stripe_secret_key or ''
+    if secret and not secret.startswith(('sk_', 'rk_')):
+        flash('That Stripe secret key doesn\u2019t look right \u2014 it should start with sk_test_ or sk_live_.')
+    pk_mode, sk_mode = key_mode(business.stripe_publishable_key), key_mode(secret)
+    if pk_mode and sk_mode and pk_mode != sk_mode:
+        flash(f'Heads up: your Stripe publishable key is a {pk_mode} key but the secret key is a {sk_mode} key.')
+
 @settings_bp.route('/')
 @login_required
 def settings():
@@ -120,6 +152,7 @@ def save_settings():
         business.surcharge_eft = float(request.form.get('surcharge_eft', 0) or 0)
         business.surcharge_credit_card = float(request.form.get('surcharge_credit_card', 0) or 0)
         business.surcharge_stripe = float(request.form.get('surcharge_stripe', 0) or 0)
+        _save_stripe_checkout_settings(business)
 
     elif tab == 'email':
         business.smtp_host = request.form.get('smtp_host', '')

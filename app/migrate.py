@@ -173,6 +173,15 @@ def run_migrations(db):
         'accepted_user_agent': 'VARCHAR(300)',
         'accepted_version': 'VARCHAR(20)',
     })
+    # Stripe Checkout settings + quote deposit rules (app/stripe_checkout.py).
+    column_migrations['business_settings'].update({
+        'stripe_publishable_key': 'VARCHAR(200)',
+        'stripe_checkout_enabled': 'BOOLEAN DEFAULT 1',
+        'stripe_card_fee_percent': 'FLOAT DEFAULT 0',
+        'deposit_percent_default': 'FLOAT DEFAULT 50',
+        'deposit_new_client_over': 'FLOAT DEFAULT 5',
+        'deposit_trusted_client_over': 'FLOAT DEFAULT 50',
+    })
 
     for table, columns in column_migrations.items():
         if table not in existing_tables:
