@@ -145,6 +145,9 @@ class BusinessSettings(db.Model):
     postage_bands = db.Column(db.Text)
     postage_packaging_g = db.Column(db.Float, default=150.0)
     notify_customer_message = db.Column(db.Boolean, default=True)
+    # Weight of an empty spool (g) — subtracted from a scale reading on the spool
+    # quick-log page to get the filament left. A spool's own tare_weight_g wins.
+    empty_spool_weight_g = db.Column(db.Float, default=250.0)
 
 
 class Material(db.Model):
@@ -255,6 +258,7 @@ class FilamentSpool(db.Model):
     location = db.Column(db.String(100))
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    tare_weight_g = db.Column(db.Float)  # empty-spool weight; None = the business default
 
     @property
     def used_percent(self):
@@ -1019,3 +1023,58 @@ class OrderMessage(db.Model):
     @property
     def from_customer(self):
         return self.author == 'customer'
+class SpoolUsage(db.Model):
+    """One manual change to a spool's remaining filament, logged from the spool's
+    quick-log page (the QR label) or by a failed print — see app/spool_log.py.
+    kind: 'usage' (grams used), 'weigh' (set from a scale reading), 'empty'
+    (marked empty) or 'failure' (wasted by a FailedPrint). grams is how much came
+    off the spool (negative if a weigh-in found more than expected)."""
+    id = db.Column(db.Integer, primary_key=True)
+    spool_id = db.Column(db.Integer, db.ForeignKey('filament_spool.id', ondelete='CASCADE'), index=True)
+    spool = db.relationship('FilamentSpool', backref=db.backref('usage_log', lazy=True, cascade='all, delete-orphan',
+                                                                order_by='SpoolUsage.created_at.desc()'))
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'))
+    job = db.relationship('Job', backref=db.backref('spool_usage', lazy=True))  # backref so deleting a job unlinks it
+    kind = db.Column(db.String(20), nullable=False, default='usage')
+    grams = db.Column(db.Float, nullable=False, default=0.0)
+    remaining_after_g = db.Column(db.Float)
+    note = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class FailedPrint(db.Model):
+    """A print that failed — logged against a job and/or printer. The wasted
+    filament is taken off the spools (usage holds the JSON list of
+    {spool_id, filament_id, filament_name, grams} so deleting the entry can put it
+    back) and its cost is snapshotted at the colour's cost per kg at the time."""
+    id = db.Column(db.Integer, primary_key=True)
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'), index=True)
+    job = db.relationship('Job', backref=db.backref('failed_prints', lazy=True,
+                                                    order_by='FailedPrint.failed_at.desc()'))
+    printer_id = db.Column(db.Integer, db.ForeignKey('printer.id'), index=True)
+    printer = db.relationship('Printer', backref='failed_prints')
+    filament_id = db.Column(db.Integer, db.ForeignKey('filament.id', ondelete='SET NULL'))
+    filament = db.relationship('Filament', backref=db.backref('failed_prints', lazy=True))
+    filament_name = db.Column(db.String(150))  # kept if the colour is deleted later
+    reason = db.Column(db.String(30), nullable=False, default='other')
+    notes = db.Column(db.Text)
+    grams_wasted = db.Column(db.Float, nullable=False, default=0.0)
+    cost_per_kg = db.Column(db.Float, nullable=False, default=0.0)
+    waste_cost = db.Column(db.Float, nullable=False, default=0.0)
+    minutes_lost = db.Column(db.Integer, nullable=False, default=0)
+    usage = db.Column(db.Text)
+    failed_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def usage_list(self):
+        import json
+        try:
+            return json.loads(self.usage or '[]')
+        except (ValueError, TypeError):
+            return []
+
+    @property
+    def reason_label(self):
+        from app.failures import REASON_LABELS
+        return REASON_LABELS.get(self.reason, self.reason.title())

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block page_title %}Failed prints{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Failed prints</h2>
+    <p style="color: var(--text-muted); margin: 0.35rem 0 0; font-size: 0.9rem;">Wasted filament comes off the spools and is costed at the colour's cost per kg. Failure rates are on the <a href="{{ url_for('reports.index') }}">Reports</a> page.</p>
+  </div>
+  <a href="{{ url_for('filament.index') }}" class="btn btn-secondary">Filament</a>
+</div>
+
+<div class="card">
+  <div class="card-head"><h3>Log a failed print</h3></div>
+  {% include '_failed_print_form.html' %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h3>Recent failures</h3><span class="rpt-note">{{ entries|length }} · {{ '{:,.0f}'.format(total_grams) }}g · ${{ '%.2f'|format(total_cost) }}</span></div>
+  {% if entries %}{% include '_failed_print_rows.html' %}{% else %}<div class="empty-state">No failed prints logged. 🎉</div>{% endif %}
+</div>
+{% endblock %}

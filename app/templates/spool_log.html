@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block page_title %}Spool #{{ spool.id }}{% endblock %}
+{% block content %}
+{% set m = f.material_type %}
+<div class="page-header">
+  <div>
+    <h2><span class="spool-log-swatch" style="background: {{ f.swatch }};"></span> {{ f.name }}</h2>
+    <p style="color: var(--text-muted); margin: 0.35rem 0 0; font-size: 0.9rem;">
+      Spool #{{ spool.id }}{% if (m and m.brand) or f.brand %} · {{ (m.brand if m and m.brand else f.brand) }}{% endif %}{% if spool.location %} · {{ spool.location }}{% endif %}
+    </p>
+  </div>
+  <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+    <a href="{{ url_for('filament.spool_label', spool_id=spool.id) }}" class="btn btn-secondary"><i class="fa fa-qrcode" aria-hidden="true"></i> Label</a>
+    <a href="{{ url_for('filament.failures', spool=spool.id) }}" class="btn btn-secondary"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> Log failed print</a>
+    <a href="{{ url_for('filament.index') }}{% if f.material_id %}#material-{{ f.material_id }}{% endif %}" class="btn btn-secondary">All filament</a>
+  </div>
+</div>
+
+<div class="card spool-log-remaining">
+  <div class="metric-label">Remaining</div>
+  <div class="spool-log-grams">{{ '%g'|format(spool.weight_remaining_g) }}<small>g</small></div>
+  <div class="spool-bar"><div class="spool-bar-fill" style="width: {{ 100 - spool.used_percent }}%;"></div></div>
+  <div class="spool-log-sub">of {{ '%g'|format(spool.initial_weight_g) }}g</div>
+</div>
+
+<div class="cards spool-log-actions">
+  <form method="post" action="{{ url_for('filament.spool_log_use', spool_id=spool.id) }}" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3>Log usage</h3>
+    <label>Grams used<input type="number" name="grams" step="0.1" min="0.1" inputmode="decimal" required></label>
+    <label>Job <span class="optional">(optional)</span>
+      <select name="job_id"><option value="">— none —</option>
+        {% for j in jobs %}<option value="{{ j.id }}">{{ j.display_number }} · {{ j.title }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Note <span class="optional">(optional)</span><input type="text" name="note" maxlength="200"></label>
+    <button type="submit" class="btn">Take off spool</button>
+  </form>
+
+  <form method="post" action="{{ url_for('filament.spool_log_weigh', spool_id=spool.id) }}" class="card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3>Weigh it</h3>
+    <label>Scale reading — spool and filament (g)<input type="number" name="gross_g" step="1" min="0" inputmode="decimal" required></label>
+    <label>Empty spool weight (g)<input type="number" name="tare_g" step="1" min="0" inputmode="decimal" value="{{ '%g'|format(tare_g) }}"></label>
+    <label class="checkbox-item checkbox-plain"><input type="checkbox" name="save_tare"{% if spool.tare_weight_g is not none %} checked{% endif %}> Remember for this spool (default {{ '%g'|format(default_tare_g) }}g)</label>
+    <button type="submit" class="btn">Set remaining</button>
+  </form>
+
+  <form method="post" action="{{ url_for('filament.spool_log_empty', spool_id=spool.id) }}" class="card" onsubmit="return confirm('Mark this spool as empty?')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h3>Used up?</h3>
+    <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0;">Sets remaining to 0g. The spool stays listed so its history is kept.</p>
+    <button type="submit" class="btn btn-danger"{% if spool.weight_remaining_g <= 0 %} disabled{% endif %}>Mark empty</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h3>Recent activity</h3></div>
+  {% include '_spool_history.html' %}
+</div>
+{% endblock %}
