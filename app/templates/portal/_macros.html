@@ -47,7 +47,8 @@
   <div class="portal-row-main">
     <strong>{{ q.client_number }}{% if q.version and q.version != '1' %} <span class="portal-row-sub">v{{ q.version }}</span>{% endif %}</strong>
     <span class="portal-row-sub">
-      {% if q.signed_copy_uploaded_at %}Signed copy received {{ q.signed_copy_uploaded_at.strftime('%d %b %Y') }}
+      {% if q.accepted_at %}Accepted online {{ q.accepted_at.strftime('%d %b %Y') }}{% if q.accepted_version %} (v{{ q.accepted_version }}){% endif %}
+      {% elif q.signed_copy_uploaded_at %}Signed copy received {{ q.signed_copy_uploaded_at.strftime('%d %b %Y') }}
       {% elif q.valid_until %}Valid until {{ q.valid_until.strftime('%d %b %Y') }}
       {% else %}Issued {{ q.created_at.strftime('%d %b %Y') if q.created_at else '—' }}{% endif %}
     </span>

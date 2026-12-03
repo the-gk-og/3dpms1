@@ -165,6 +165,14 @@ def run_migrations(db):
     }
     # Deposits & part payments (the payment table itself comes from db.create_all()).
     column_migrations['invoice']['deposit_percent'] = 'FLOAT DEFAULT 0'
+    # Accepting a quote online (public quote page).
+    column_migrations['quote'].update({
+        'accepted_at': 'DATETIME',
+        'accepted_name': 'VARCHAR(200)',
+        'accepted_ip': 'VARCHAR(64)',
+        'accepted_user_agent': 'VARCHAR(300)',
+        'accepted_version': 'VARCHAR(20)',
+    })
 
     for table, columns in column_migrations.items():
         if table not in existing_tables:

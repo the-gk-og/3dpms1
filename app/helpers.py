@@ -613,6 +613,31 @@ def default_email_html(template_key, context, business):
         )
         return _email_shell(business, f'Order {c.get("document_number","")} received', body)
 
+    if template_key == 'signed_quote_notification' and context.get('accepted_by'):
+        # Same switch and template as a signed upload, worded for an online acceptance.
+        version = f' (v{c.get("version","")})' if context.get('version') else ''
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">✅ Quote accepted online</h2>'
+            f'<p>Quote <strong>{c.get("document_number","")}</strong>{version} (${c.get("total","")}) was '
+            f'accepted online by <strong>{c.get("accepted_by","")}</strong> for {client_name}.</p>'
+            f'<p style="color:#6b7280;font-size:13px;">Accepted {c.get("uploaded_at","")}</p>'
+            f'{_email_button(context.get("dashboard_link"), "Open the quote")}'
+        )
+        return _email_shell(business, f'Quote {c.get("document_number","")} accepted online', body)
+
+    if template_key == 'quote_accepted':
+        version = f' (version {c.get("version","")})' if context.get('version') else ''
+        body = (
+            f'<h2 style="margin:0 0 16px;color:#111827;">Thanks — your quote is accepted</h2>'
+            f'<p>Hi {client_name},</p>'
+            f'<p>This confirms that quote <strong>{c.get("document_number","")}</strong>{version} for '
+            f'<strong>${c.get("total","")}</strong> was accepted online by {c.get("accepted_by","")} '
+            f'on {c.get("accepted_at","")}.</p>'
+            f'<p>We\u2019ll be in touch shortly about next steps.</p>'
+            f'{_email_button(context.get("quote_link"), "View your quote")}'
+        )
+        return _email_shell(business, f'Quote {c.get("document_number","")} accepted', body)
+
     if template_key == 'signed_quote_notification':
         body = (
             f'<h2 style="margin:0 0 16px;color:#111827;">✍️ Signed quote received</h2>'

@@ -407,7 +407,7 @@ def _progress_index(status):
 
 
 def _quote_upload_url(quote):
-    if quote.upload_token and quote.status == 'Sent' and not quote.signed_copy_filename:
+    if quote.upload_token and quote.status == 'Sent' and not quote.signed_copy_filename and not quote.accepted_at:
         return url_for('public.upload_signed_quote', token=quote.upload_token)
     return None
 
