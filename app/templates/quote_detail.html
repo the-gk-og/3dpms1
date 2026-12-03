@@ -1,5 +1,7 @@
 {% extends 'base.html' %}
 {% from '_sliced_import_form.html' import sliced_import_form %}
+{% from '_message_thread.html' import owner_message_thread %}
+{% from '_postage_suggestion.html' import postage_button %}
 {% from '_item_form_fields.html' import item_type_fields %}
 {% from '_payment_fields.html' import payment_surcharge_fields %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
@@ -202,6 +204,7 @@
         </form>
       </div>
     </div>
+    {{ owner_message_thread(owner_thread(quote=quote)) }}
   </div>
 
   <div>
@@ -213,6 +216,7 @@
         <button type="submit">Add Item</button>
       </form>
     </div>
+    {{ postage_button(quote, url_for('shipping.add_quote_postage', quote_id=quote.id)) }}
 
     <div class="panel" style="margin-top: 1rem;">
       <h3 style="margin-top: 0;">Import from sliced file</h3>

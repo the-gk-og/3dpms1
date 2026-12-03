@@ -1,0 +1,42 @@
+{# Customer message thread on dashboard detail pages (see app/messages.py).
+   Usage: {% from '_message_thread.html' import owner_message_thread %}
+          {{ owner_message_thread(owner_thread(job=job)) }} #}
+{% macro owner_message_thread(thread, mobile=False) %}
+{% if thread %}
+{% set client = thread.pipeline.client %}
+<div class="{{ 'm-card' if mobile else 'panel' }} msg-panel" id="messages"{% if not mobile %} style="margin-top: 1.25rem;"{% endif %}>
+  <div class="card-head">
+    <h3><i class="fa fa-comments-o" aria-hidden="true" style="color: var(--accent);"></i> Messages with the customer</h3>
+    <span class="badge badge-muted">{{ thread.messages|length }}</span>
+  </div>
+  {% if thread.messages %}
+  <div class="msg-thread">
+    {% for m in thread.messages %}
+    <div class="msg {{ 'msg-customer' if m.from_customer else 'msg-owner' }}">
+      <div class="msg-meta">
+        <strong>{{ (m.author_name or (client.name if client else 'Customer')) if m.from_customer else 'You' }}</strong>
+        · {{ m.created_at.strftime('%d %b %Y %H:%M') }} UTC
+        {% if m.from_customer and m.via %}<span class="msg-via">via {{ 'account' if m.via == 'portal' else 'tracking page' }}</span>{% endif %}
+        {% if not m.from_customer %}<span class="msg-via">{{ 'seen' if m.read_by_customer_at else 'not seen yet' }}</span>{% endif %}
+      </div>
+      <div class="msg-body">{{ m.body }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0 0 0.75rem;">No messages yet. Anything you write here shows on the customer's order page.</p>
+  {% endif %}
+  <form method="post" action="{{ thread.reply_url }}" class="msg-reply">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <label class="sr-only" for="msg-body-{{ thread.kind }}">Reply</label>
+    <textarea id="msg-body-{{ thread.kind }}" name="body" rows="3" maxlength="4000" required placeholder="Write to {{ client.name if client else 'the customer' }}…"></textarea>
+    <div class="msg-reply-row">
+      <label class="msg-check"><input type="checkbox" name="email_customer" value="1"{% if thread.pipeline.customer_wants_email %} checked{% endif %}{% if not client or not client.email %} disabled{% endif %}>
+        Email the customer{% if not thread.pipeline.customer_wants_email %} <span class="msg-hint">(they didn't opt into updates)</span>{% endif %}</label>
+      <button type="submit" class="{{ 'm-btn m-btn-primary' if mobile else 'btn-sm' }}">Send</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+{% endmacro %}

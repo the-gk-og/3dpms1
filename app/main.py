@@ -1302,6 +1302,10 @@ def edit_job(job_id):
         flash('Job updated')
     if filament_note:
         flash(filament_note)
+    if job.package_status == 'Shipped' and job.tracking_number:
+        # Shipping details saved earlier, package only now marked Shipped.
+        from app.shipping import notify_shipped_with_flash
+        notify_shipped_with_flash(job, get_business_settings())
     return redirect(url_for('main.jobs'))
 
 

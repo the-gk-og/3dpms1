@@ -125,6 +125,11 @@ class BusinessSettings(db.Model):
     portal_enabled = db.Column(db.Boolean, default=False)
     portal_sign_in_email_subject = db.Column(db.String(300))
     portal_sign_in_email_body_html = db.Column(db.Text)
+    # Shipping & order messages (see app/shipping.py, app/messages.py).
+    # postage_bands is a JSON list of {"max_g": float, "price": float}, lightest first.
+    postage_bands = db.Column(db.Text)
+    postage_packaging_g = db.Column(db.Float, default=150.0)
+    notify_customer_message = db.Column(db.Boolean, default=True)
 
 
 class Material(db.Model):
@@ -502,6 +507,27 @@ class Job(db.Model):
     # When the job last moved into 'Complete' (cleared if moved back out) — drives
     # the delay before the automatic feedback survey goes out.
     completed_at = db.Column(db.DateTime)
+    # Shipping (see app/shipping.py): carrier key, tracking number, date it went out,
+    # and when the customer was emailed about it (so it only goes once).
+    shipping_carrier = db.Column(db.String(30))
+    tracking_number = db.Column(db.String(100))
+    shipped_at = db.Column(db.Date)
+    shipped_notified_at = db.Column(db.DateTime)
+
+    @property
+    def carrier_label(self):
+        from app.shipping import carrier_label
+        return carrier_label(self.shipping_carrier)
+
+    @property
+    def tracking_url(self):
+        from app.shipping import tracking_url
+        return tracking_url(self.shipping_carrier, self.tracking_number)
+
+    @property
+    def has_shipping_info(self):
+        return bool(self.tracking_number or self.shipped_at
+                    or (self.shipping_carrier and self.package_status in ('Shipped', 'Delivered', 'Ready for Pickup')))
 
     @property
     def display_number(self):
@@ -875,3 +901,30 @@ class HomePageContent(db.Model):
     step_3_text = db.Column(db.Text)
     show_reviews = db.Column(db.Boolean, default=True, nullable=False)
     show_faq = db.Column(db.Boolean, default=True, nullable=False)
+
+
+# --- Order message threads (see app/messages.py) -----------------------------------
+# New table, so db.create_all() adds it.
+
+class OrderMessage(db.Model):
+    """One message in the conversation between the shop and a customer about an
+    order. A thread is every message tied to any record in one pipeline (request,
+    quote, job, invoice) — each message stores whichever of those existed when it
+    was written, and app/messages.py ORs them together when reading."""
+    id = db.Column(db.Integer, primary_key=True)
+    request_id = db.Column(db.Integer, db.ForeignKey('request.id'), index=True)
+    quote_id = db.Column(db.Integer, db.ForeignKey('quote.id'), index=True)
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id'), index=True)
+    invoice_id = db.Column(db.Integer, db.ForeignKey('invoice.id'), index=True)
+    client_id = db.Column(db.Integer, db.ForeignKey('client.id'), index=True)
+    author = db.Column(db.String(20), nullable=False)  # 'owner' | 'customer'
+    author_name = db.Column(db.String(200))
+    body = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+    read_by_owner_at = db.Column(db.DateTime)
+    read_by_customer_at = db.Column(db.DateTime)
+    via = db.Column(db.String(20))  # 'portal' | 'track' | 'dashboard'
+
+    @property
+    def from_customer(self):
+        return self.author == 'customer'

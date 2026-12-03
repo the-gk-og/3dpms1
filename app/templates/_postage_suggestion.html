@@ -1,0 +1,19 @@
+{# "Add postage" suggestion button for quote/invoice pages (see app/shipping.py).
+   Shown only when postage bands are set up in Settings and nothing called
+   "Postage…" is on the document yet. Never adds anything by itself. #}
+{% macro postage_button(doc, action_url, mobile=False) %}
+{% set s = postage_suggestion(doc) %}
+{% if s %}
+<div class="{{ 'm-card' if mobile else 'panel' }} postage-suggest"{% if not mobile %} style="margin-top: 1rem;"{% endif %}>
+  {% if s.over_max %}
+  <p class="postage-note"><i class="fa fa-truck" aria-hidden="true"></i> Parcel is about {{ '%g'|format(s.weight_g) }} g — heavier than your largest postage band ({{ '%g'|format(s.band_g) }} g). Add postage by hand.</p>
+  {% else %}
+  <form method="post" action="{{ action_url }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="postage-note"><i class="fa fa-truck" aria-hidden="true"></i> Estimated parcel ≈ {{ '%g'|format(s.weight_g) }} g ({{ '%g'|format(s.parts_g) }} g of parts + packaging).</p>
+    <button type="submit" class="{{ 'm-btn m-btn-secondary' if mobile else 'btn-sm btn-secondary btn-block' }}">Add {{ s.description }} — ${{ '%.2f'|format(s.price) }}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}

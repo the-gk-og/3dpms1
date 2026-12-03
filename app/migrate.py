@@ -74,6 +74,9 @@ def run_migrations(db):
             'portal_enabled': 'BOOLEAN DEFAULT 0',
             'portal_sign_in_email_subject': 'VARCHAR(300)',
             'portal_sign_in_email_body_html': 'TEXT',
+            'postage_bands': 'TEXT',
+            'postage_packaging_g': 'FLOAT DEFAULT 150',
+            'notify_customer_message': 'BOOLEAN DEFAULT 1',
         },
         'filament': {
             'brand': 'VARCHAR(100)',
@@ -129,6 +132,10 @@ def run_migrations(db):
             'printer_id': 'INTEGER',
             'queue_position': 'INTEGER',
             'completed_at': 'DATETIME',
+            'shipping_carrier': 'VARCHAR(30)',
+            'tracking_number': 'VARCHAR(100)',
+            'shipped_at': 'DATE',
+            'shipped_notified_at': 'DATETIME',
         },
         'quote_item': {
             'item_type': "VARCHAR(20) DEFAULT 'print'",

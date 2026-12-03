@@ -668,3 +668,25 @@ input[type="color"] { padding: 0.2rem; height: 46px; width: 100%; }
 .slicer-upload-mobile .m-btn { width: 100%; }
 .slicer-m-row { border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.6rem; }
 .slicer-swatch { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid var(--border); vertical-align: -0.12rem; margin-right: 0.35rem; }
+
+/* ==== Shipping & order messages (app/shipping.py, app/messages.py) ==== */
+.nav-badge { display: inline-block; min-width: 1.35rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: var(--accent-solid); color: var(--on-accent); font-size: 0.7rem; font-weight: 700; text-align: center; }
+.msg-panel .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+.msg-panel .card-head h3 { margin: 0; font-size: 0.95rem; }
+.msg-panel .badge { font-size: 0.75rem; color: var(--text-muted); }
+.msg-thread { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.msg { padding: 0.6rem 0.8rem; border-radius: 10px; border: 1px solid var(--border); max-width: 92%; }
+.msg-customer { background: var(--bg-secondary); justify-self: start; }
+.msg-owner { background: var(--accent-soft); justify-self: end; }
+.msg-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 0.25rem; }
+.msg-via { margin-left: 0.4rem; }
+.msg-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.msg-reply textarea { width: 100%; box-sizing: border-box; }
+.msg-reply .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.msg-reply-row { display: grid; gap: 0.6rem; margin-top: 0.5rem; }
+.msg-check { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.msg-check input { width: auto; margin: 0; }
+.msg-hint { color: var(--text-muted); }
+.postage-note { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.6rem; }
+.postage-band-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.75rem 0 1rem; }
+.postage-band-head { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }

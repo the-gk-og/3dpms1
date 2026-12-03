@@ -1,5 +1,6 @@
 {% extends 'base.mobile.html' %}
 {% from '_pipeline_chain.html' import pipeline_chain %}
+{% from '_message_thread.html' import owner_message_thread %}
 {% block page_title %}{{ req.display_number }}{% endblock %}
 {% block content %}
 
@@ -149,4 +150,7 @@
     <button type="submit" class="m-btn m-btn-secondary">Save Notes</button>
   </form>
 </div>
+
+<div class="m-section-title">Messages</div>
+{{ owner_message_thread(owner_thread(request=req), mobile=True) }}
 {% endblock %}

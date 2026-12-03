@@ -556,6 +556,8 @@ def default_email_html(template_key, context, business):
             f'<p>Good news — your order <strong>{c.get("document_number","")}</strong> '
             f'({c.get("job_title","")}) is complete.</p>'
         )
+        from app.shipping import shipping_email_block
+        body += shipping_email_block(context)
         return _email_shell(business, f'Order {c.get("document_number","")} is ready', body)
 
     if template_key == 'overdue_reminder':
@@ -825,6 +827,7 @@ OWNER_NOTIFICATIONS = (
     ('signed_quote', 'notify_signed_quote', 'A customer uploads a signed quote'),
     ('feedback', 'notify_feedback', 'A customer answers a feedback survey'),
     ('payments', 'notify_payments', 'A customer pays online — deposits, part payments and full payments'),
+    ('customer_message', 'notify_customer_message', 'A customer sends a message about their order'),
 )
 _OWNER_FLAGS = {event: flag for event, flag, _ in OWNER_NOTIFICATIONS}
 
@@ -992,6 +995,8 @@ def send_job_complete_notification(job, business):
         'client_name': job.client.name, 'business_name': business.name or '',
         'document_number': job.client_number, 'job_title': job.title or '',
     }
+    from app.shipping import shipping_context
+    context.update(shipping_context(job))
     subject = render_email_template(business.job_complete_email_subject, context) or default_subject
     custom_html = render_email_template(business.job_complete_email_body_html, context, escape_html=True)
     html_body = custom_html or default_email_html('job_complete', context, business)
@@ -1089,11 +1094,25 @@ class TrackableOrder:
     that started life as a quote and never had a public Request (e.g. staff-created
     quotes for walk-ins/phone orders)."""
 
-    def __init__(self, client_number, title, tracking_status, created_at):
+    def __init__(self, client_number, title, tracking_status, created_at, source=None):
         self.client_number = client_number
         self.title = title
         self.tracking_status = tracking_status
         self.created_at = created_at
+        # The Request or Quote that matched — used for shipping details and the
+        # message thread (app/messages.py). None for hand-built instances.
+        self.source = source
+
+    @property
+    def jobs(self):
+        src = self.source
+        quote = getattr(src, 'quote', None) if src is not None and hasattr(src, 'request_number') else src
+        return [j for j in (getattr(quote, 'jobs', None) or []) if not j.archived]
+
+    @property
+    def shipments(self):
+        """Jobs with shipping details to show the customer."""
+        return [j for j in self.jobs if j.has_shipping_info]
 
 
 def _tracking_status_for_quote(quote):
@@ -1139,13 +1158,14 @@ def find_trackable_order(order_number, verify_method, contact_value):
 
     req = OrderRequest.query.filter(OrderRequest.reference_number.ilike(order_number)).first()
     if req and _contact_matches(req.client):
-        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at)
+        return TrackableOrder(req.client_number, req.title, req.tracking_status, req.created_at, source=req)
 
     quote = Quote.query.filter(Quote.reference_number.ilike(order_number)).first()
     if quote and _contact_matches(quote.client):
         title = f'Order for {quote.client.name}' if quote.client else 'Order'
         return TrackableOrder(
             quote.client_number, title, _tracking_status_for_quote(quote), quote.created_at,
+            source=quote,
         )
 
     return None

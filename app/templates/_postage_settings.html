@@ -1,0 +1,25 @@
+{# Settings → Business: weight-based postage bands (see app/shipping.py).
+   A separate form, so it saves independently of the business details form. #}
+{% macro postage_settings_form(business, mobile=False) %}
+{% set bands = configured_postage_bands() %}
+<form method="post" action="{{ url_for('shipping.save_postage_settings') }}" class="{{ 'm-card' if mobile else 'panel' }} postage-settings" id="postage"{% if not mobile %} style="margin-top: 1.25rem;"{% endif %}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h3 style="margin-top: 0;">Postage Bands</h3>
+  <p style="font-size: 0.8rem; color: var(--text-muted); margin: -0.4rem 0 0.75rem;">
+    Optional. When set, quotes and invoices offer an <em>Add postage</em> button priced from the parcel's estimated weight:
+    filament grams on the print lines plus the packaging allowance below. Nothing is added unless you click it.
+    Leave every row blank to turn suggestions off.
+  </p>
+  <label>Packaging allowance (g)<input type="number" name="postage_packaging_g" min="0" step="1" value="{{ '%g'|format(business.postage_packaging_g if business.postage_packaging_g is not none else 150) }}"></label>
+  <div class="postage-band-grid">
+    <span class="postage-band-head">Up to (grams)</span><span class="postage-band-head">Price ($)</span>
+    {% for i in range(6) %}
+    {% set band = bands[i] if i < bands|length else none %}
+    {% set eg = example_postage_bands[i] if i < example_postage_bands|length else none %}
+    <input type="number" name="band_max_g" min="1" step="1" aria-label="Band {{ i + 1 }} maximum weight in grams" value="{{ '%g'|format(band[0]) if band else '' }}" placeholder="{{ eg[0] if eg else '' }}">
+    <input type="number" name="band_price" min="0" step="0.01" aria-label="Band {{ i + 1 }} price" value="{{ '%.2f'|format(band[1]) if band else '' }}" placeholder="{{ '%.2f'|format(eg[1]) if eg else '' }}">
+    {% endfor %}
+  </div>
+  <button type="submit" class="{{ 'm-btn m-btn-primary' if mobile else '' }}">Save Postage Bands</button>
+</form>
+{% endmacro %}

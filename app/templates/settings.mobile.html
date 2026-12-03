@@ -58,6 +58,8 @@
     <button type="submit" class="m-btn m-btn-primary">Save Business Settings</button>
   </form>
 </div>
+{% from '_postage_settings.html' import postage_settings_form %}
+{{ postage_settings_form(business, mobile=True) }}
 
 {% elif active_tab == 'payment' %}
 <div class="m-card">
