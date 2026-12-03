@@ -118,6 +118,11 @@ class BusinessSettings(db.Model):
     estimate_support_pct = db.Column(db.Float, default=5.0)
     estimate_support_filament_id = db.Column(db.Integer, db.ForeignKey('filament.id'))
     estimate_per_part_fee = db.Column(db.Float, default=0.0)  # $ added per object in an estimate
+    # Accounting (see app/accounting.py). When registered, invoice totals are treated as
+    # GST-inclusive at 10% (GST = total / 11) in exports and the quarterly GST summary.
+    gst_registered = db.Column(db.Boolean, default=False)
+    # Automatic backups (see app/backup.py) — how many backup zips to keep.
+    backup_keep_count = db.Column(db.Integer, default=14)
     # Customer-facing "we've got your order" email
     order_confirmation_email_subject = db.Column(db.String(300))
     order_confirmation_email_body_html = db.Column(db.Text)
@@ -875,3 +880,13 @@ class HomePageContent(db.Model):
     step_3_text = db.Column(db.Text)
     show_reviews = db.Column(db.Boolean, default=True, nullable=False)
     show_faq = db.Column(db.Boolean, default=True, nullable=False)
+
+
+class TwoFactorRecoveryCode(db.Model):
+    """One-time 2FA recovery code for a dashboard user. Only a hash is stored; the
+    plain code is shown once, right after 2FA is set up (see app/settings.py)."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    code_hash = db.Column(db.String(255), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    used_at = db.Column(db.DateTime)

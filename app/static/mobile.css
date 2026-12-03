@@ -668,3 +668,9 @@ input[type="color"] { padding: 0.2rem; height: 46px; width: 100%; }
 .slicer-upload-mobile .m-btn { width: 100%; }
 .slicer-m-row { border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.6rem; }
 .slicer-swatch { display: inline-block; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid var(--border); vertical-align: -0.12rem; margin-right: 0.35rem; }
+
+/* ===== Admin tools: accounting export, 2FA recovery codes ===== */
+.acct-m-quarter { border-top: 1px solid var(--border); padding: 0.6rem 0; font-size: 0.85rem; }
+.acct-m-quarter:first-of-type { border-top: none; }
+.recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 1rem 0; }
+.recovery-codes code { font-size: 1rem; }

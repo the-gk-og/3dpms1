@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block page_title %}Accounting Export{% endblock %}
+{% macro money(v) -%}${{ "{:,.2f}".format(v) }}{%- endmacro %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Accounting Export</h2>
+    <p class="rpt-subtitle">Invoices and payments for your bookkeeping software{% if business.gst_registered %}, plus GST by BAS quarter{% endif %}.</p>
+  </div>
+  <a href="{{ url_for('reports.index') }}" class="btn btn-secondary btn-sm"><i class="fa fa-bar-chart" aria-hidden="true"></i> Reports</a>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top: 0;">Date range</h3>
+  <form method="get" class="acct-range">
+    <label>From<input type="date" name="start" value="{{ start.isoformat() }}" required></label>
+    <label>To<input type="date" name="end" value="{{ end.isoformat() }}" required></label>
+    <input type="hidden" name="fy" value="{{ fy }}">
+    <button type="submit" class="btn-sm">Update</button>
+  </form>
+  <p class="rpt-note">{{ start.strftime('%d %b %Y') }} – {{ end.strftime('%d %b %Y') }}: {{ invoice_count }} invoice{{ '' if invoice_count == 1 else 's' }} issued (drafts excluded), {{ payment_count }} payment{{ '' if payment_count == 1 else 's' }} received.</p>
+
+  <table class="data-table">
+    <tbody>
+      <tr>
+        <td><strong>Invoices</strong><div class="rpt-note">Number, date, client, subtotal, GST, total, status</div></td>
+        <td style="text-align: right; white-space: nowrap;">
+          <a href="{{ url_for('accounting.export', kind='invoices', format='generic', start=start.isoformat(), end=end.isoformat()) }}" class="btn-sm">Generic CSV</a>
+          <a href="{{ url_for('accounting.export', kind='invoices', format='xero', start=start.isoformat(), end=end.isoformat()) }}" class="btn-sm">Xero sales invoices</a>
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Payments</strong><div class="rpt-note">Money received, by payment date</div></td>
+        <td style="text-align: right; white-space: nowrap;">
+          <a href="{{ url_for('accounting.export', kind='payments', format='generic', start=start.isoformat(), end=end.isoformat()) }}" class="btn-sm">Generic CSV</a>
+          <a href="{{ url_for('accounting.export', kind='payments', format='xero', start=start.isoformat(), end=end.isoformat()) }}" class="btn-sm">Xero bank statement</a>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="rpt-footnote">
+    Xero: import sales invoices under Business → Invoices → Import and choose <strong>“Tax inclusive”</strong> amounts.
+    Lines use account code 200 (Sales) and tax type {{ '“GST on Income”' if business.gst_registered else '“BAS Excluded”' }}.
+    Cancelled invoices are left out of the Xero file; payment surcharges appear as their own line.
+  </p>
+</div>
+
+<div class="panel" style="margin-top: 1.25rem;">
+  <div class="acct-gst-head">
+    <h3 style="margin: 0;">GST summary</h3>
+    {% if business.gst_registered %}
+    <form method="get" class="acct-range">
+      <input type="hidden" name="start" value="{{ start.isoformat() }}">
+      <input type="hidden" name="end" value="{{ end.isoformat() }}">
+      <label>Financial year
+        <select name="fy" onchange="this.form.submit()">
+          {% for y in fy_options %}<option value="{{ y }}"{% if y == fy %} selected{% endif %}>FY{{ y - 1 }}–{{ (y|string)[-2:] }} (Jul {{ y - 1 }} – Jun {{ y }})</option>{% endfor %}
+        </select>
+      </label>
+      <noscript><button type="submit" class="btn-sm">Show</button></noscript>
+    </form>
+    {% endif %}
+  </div>
+  {% if not business.gst_registered %}
+  <p class="rpt-note">GST isn’t turned on for this business. If you’re registered for GST, tick
+    <a href="{{ url_for('settings.settings', tab='business') }}">Registered for GST</a> under Settings → Business.</p>
+  {% else %}
+  <table class="data-table acct-gst-table">
+    <thead>
+      <tr><th>Quarter</th><th class="num">Invoices</th><th class="num">Sales invoiced</th><th class="num">GST (invoiced)</th><th class="num">Received</th><th class="num">GST (received)</th></tr>
+    </thead>
+    <tbody>
+      {% for q in quarters %}
+      <tr>
+        <td>{{ q.label }}</td>
+        <td class="num">{{ q.invoice_count }}</td>
+        <td class="num">{{ money(q.invoiced) }}</td>
+        <td class="num">{{ money(q.invoiced_gst) }}</td>
+        <td class="num">{{ money(q.received) }}</td>
+        <td class="num">{{ money(q.received_gst) }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="acct-total">
+        <td>Total</td>
+        <td class="num">{{ totals.invoice_count }}</td>
+        <td class="num">{{ money(totals.invoiced) }}</td>
+        <td class="num">{{ money(totals.invoiced_gst) }}</td>
+        <td class="num">{{ money(totals.received) }}</td>
+        <td class="num">{{ money(totals.received_gst) }}</td>
+      </tr>
+    </tbody>
+  </table>
+  <p style="margin-top: 0.75rem;"><a href="{{ url_for('accounting.gst_csv', fy=fy) }}" class="btn-sm">Download GST summary CSV</a></p>
+  <p class="rpt-footnote">
+    Amounts include GST; GST is 1/11 of each amount. “Invoiced” counts invoices issued in the quarter (accruals basis);
+    “Received” counts payments received (cash basis) — use whichever you report on your BAS (G1 total sales, 1A GST on sales).
+    Cancelled invoices and drafts aren’t counted. This is a guide only — check figures with your accountant.
+  </p>
+  {% endif %}
+</div>
+{% endblock %}

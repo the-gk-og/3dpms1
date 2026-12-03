@@ -1678,3 +1678,16 @@ input[type="color"] { padding: 0.2rem; height: 36px; min-height: 36px; cursor: p
 @media (max-width: 760px) {
   .website-three { grid-template-columns: 1fr; }
 }
+
+/* ===== Admin tools: accounting export, 2FA recovery codes, backups ===== */
+.acct-header-links { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.acct-range { display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.acct-range label { margin: 0; }
+.acct-gst-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.acct-gst-table .acct-total td { font-weight: 600; border-top: 2px solid var(--border); }
+.twofa-actions, .backup-actions { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-end; }
+.twofa-actions form, .backup-actions form { margin: 0; display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; }
+.twofa-actions label, .backup-keep-form label { margin: 0; }
+.backup-keep-form input[type=number] { width: 5rem; margin: 0 0.4rem; }
+.recovery-codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 1rem 0; }
+.recovery-codes code { font-size: 1.05rem; letter-spacing: 0.04em; }
