@@ -322,6 +322,107 @@ def preview_job_packing_slip(job_id):
     )
 
 
+# --- Warranty replacements ---------------------------------------------------------
+
+_WARRANTY_QTY = re.compile(r'^\s*(\d{1,4})\s*[x×]\s+(.+)$', re.I)
+_WARRANTY_QTY_AFTER = re.compile(r'^(.+?)\s+[x×]\s*(\d{1,4})\s*$', re.I)
+
+
+def _parse_warranty_items(text):
+    """One item per line, with an optional quantity: '2 x Bracket' or 'Bracket x2'."""
+    items = []
+    for line in (text or '').splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m, m_after = _WARRANTY_QTY.match(line), _WARRANTY_QTY_AFTER.match(line)
+        if m:
+            qty, desc = int(m.group(1)), m.group(2).strip()
+        elif m_after:
+            qty, desc = int(m_after.group(2)), m_after.group(1).strip()
+        else:
+            qty, desc = 1, line
+        items.append({'description': desc[:300], 'qty': max(1, min(qty, 9999))})
+    return items[:50]
+
+
+def warranty_default_items(job):
+    """Pre-fills the 'items being replaced' box from the job's quote lines."""
+    lines = []
+    for item in (job.quote.items if job.quote else []):
+        qty = item.quantity if item.item_type != 'print' else 1
+        qty = int(qty) if qty and float(qty).is_integer() else 1
+        lines.append(f'{qty} x {item.description}' if qty > 1 else (item.description or ''))
+    return '\n'.join(l for l in lines if l) or job.title
+
+
+def _warranty_slip_bytes(replacement):
+    from app.pdf_utils import build_warranty_slip_pdf
+    business = get_business_settings()
+    logo_path = None
+    if business.logo_path:
+        from flask import current_app
+        logo_path = current_app.root_path + '/static/uploads/' + business.logo_path
+    return build_warranty_slip_pdf(business, replacement.job, replacement, logo_path=logo_path)
+
+
+@main_bp.route('/jobs/<int:job_id>/warranty', methods=['POST'])
+@login_required
+def create_warranty_replacement(job_id):
+    from app.models import WarrantyReplacement
+    from app.pdf_utils import WARRANTY_REASONS, WARRANTY_ORIGINAL_PART
+    job = Job.query.get_or_404(job_id)
+    items = _parse_warranty_items(request.form.get('items'))
+    if not items:
+        flash('Add at least one item being replaced.')
+        return redirect(url_for('main.job_detail', job_id=job.id) + '#warranty')
+    reason = request.form.get('reason')
+    if reason not in dict(WARRANTY_REASONS):
+        reason = 'other'
+    original_part = request.form.get('original_part')
+    if original_part not in dict(WARRANTY_ORIGINAL_PART):
+        original_part = None
+    try:
+        original_date = datetime.strptime(request.form.get('original_date', ''), '%Y-%m-%d').date()
+    except ValueError:
+        original_date = None
+    number = max([r.number for r in job.warranty_replacements] or [0]) + 1
+    replacement = WarrantyReplacement(
+        job_id=job.id, number=number, items=json.dumps(items), reason=reason,
+        details=(request.form.get('details') or '').strip()[:1000] or None,
+        original_part=original_part, original_date=original_date,
+        notes=(request.form.get('notes') or '').strip() or None,
+    )
+    db.session.add(replacement)
+    db.session.commit()
+    flash(f'Warranty replacement {replacement.reference} saved.')
+    # The form posts into a new tab, so this lands straight on the slip to print.
+    return redirect(url_for('main.warranty_slip', job_id=job.id, replacement_id=replacement.id))
+
+
+@main_bp.route('/jobs/<int:job_id>/warranty/<int:replacement_id>/slip')
+@login_required
+def warranty_slip(job_id, replacement_id):
+    from app.models import WarrantyReplacement
+    replacement = WarrantyReplacement.query.filter_by(id=replacement_id, job_id=job_id).first_or_404()
+    return send_file(
+        __import__('io').BytesIO(_warranty_slip_bytes(replacement)), mimetype='application/pdf',
+        as_attachment=False, download_name=f'{replacement.reference}-warranty-replacement.pdf',
+    )
+
+
+@main_bp.route('/jobs/<int:job_id>/warranty/<int:replacement_id>/delete', methods=['POST'])
+@login_required
+def delete_warranty_replacement(job_id, replacement_id):
+    from app.models import WarrantyReplacement
+    replacement = WarrantyReplacement.query.filter_by(id=replacement_id, job_id=job_id).first_or_404()
+    ref = replacement.reference
+    db.session.delete(replacement)
+    db.session.commit()
+    flash(f'Deleted warranty replacement {ref}.')
+    return redirect(url_for('main.job_detail', job_id=job_id) + '#warranty')
+
+
 @main_bp.route('/')
 @login_required
 def index():
@@ -1462,7 +1563,14 @@ def job_detail(job_id):
     from app.inventory import job_filament_needs
     needs = job_filament_needs(job) if not job.filament_deducted_at else {}
     needs_list = [(Filament.query.get(fid), grams) for fid, grams in needs.items()]
-    return render_template('job_detail.html', job=job, filament_needs=[n for n in needs_list if n[0]])
+    from app.pdf_utils import WARRANTY_REASONS, WARRANTY_ORIGINAL_PART
+    original = job.shipped_at or (job.completed_at.date() if job.completed_at else None)
+    return render_template(
+        'job_detail.html', job=job, filament_needs=[n for n in needs_list if n[0]],
+        warranty_reasons=WARRANTY_REASONS, warranty_original_part=WARRANTY_ORIGINAL_PART,
+        warranty_items_default=warranty_default_items(job),
+        warranty_original_default=original.isoformat() if original else '',
+    )
 
 
 @main_bp.route('/notes/<field_key>/<int:record_id>/edit')

@@ -376,30 +376,8 @@ class _CheckboxLabel(Flowable):
         c.drawString(s + self.gap, (s - self.font_size) / 2 + 1, self.label)
 
 
-def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
-                            invoice_items=None, invoice_subtotal=0, invoice_surcharge_notes=None):
-    """A two-page document meant to travel with the physical print on delivery/pickup.
-
-    Page 1 is delivery-facing: what's in the box, print/job details, a brief paid/
-    unpaid status, and a line for the business owner to sign off that it passed QC.
-
-    Page 2 is a standalone tax invoice / receipt (line items, subtotal, surcharge,
-    total, and the same paid/unpaid checkboxes) — deliberately without the terms of
-    service or payment-terms text that appear on the emailed invoice PDF, since this
-    is a delivery companion document, not a substitute for that invoice.
-
-    invoice is optional — a job made without ever creating an invoice (e.g. work
-    quoted informally, or an internal print) still gets a usable page 1; page 2 is
-    skipped entirely rather than showing invented figures.
-    """
-    from datetime import datetime as _dt
-
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(
-        buffer, pagesize=letter,
-        rightMargin=0.65 * inch, leftMargin=0.65 * inch,
-        topMargin=0.55 * inch, bottomMargin=0.55 * inch,
-    )
+def _slip_styles():
+    """Paragraph styles shared by the delivery slip and the warranty replacement slip."""
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle('DocTitle', parent=styles['Title'], fontSize=20, spaceAfter=4,
                                textColor=colors.HexColor('#1e293b')))
@@ -412,8 +390,14 @@ def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
     styles.add(ParagraphStyle('Body', parent=styles['BodyText'], fontSize=9.5,
                                textColor=colors.HexColor('#1e293b'), leading=13))
 
-    story = []
+    return styles
 
+
+def _slip_header(business, title, reference, logo_path, styles, date=None):
+    """Logo + business name/ABN on the left, document title/reference/date on the
+    right, then a rule — the header shared by the delivery and warranty slips."""
+    from datetime import datetime as _dt
+    story = []
     # --- Header: logo + business name/ABN, mirroring the quote/invoice header so the
     # slip is visually recognizable as coming from the same business. ---
     logo_cell = ''
@@ -453,9 +437,9 @@ def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
     ] + ([('SPAN', (0, 0), (0, len(left_content) - 1))] if logo_cell else [])))
 
     doc_info = [
-        Paragraph('DELIVERY SLIP', styles['DocTitle']),
-        Paragraph(f'<b>{_esc(job.client_number)}</b>', styles['Muted']),
-        Paragraph(f'Date: {_dt.utcnow().strftime("%d %B %Y")}', styles['Muted']),
+        Paragraph(_esc(title), styles['DocTitle']),
+        Paragraph(f'<b>{_esc(reference)}</b>', styles['Muted']),
+        Paragraph(f'Date: {(date or _dt.utcnow()).strftime("%d %B %Y")}', styles['Muted']),
     ]
 
     header_table = Table([[left_table, doc_info]], colWidths=[4.2 * inch, 2.55 * inch])
@@ -469,6 +453,37 @@ def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
     story.append(Spacer(1, 0.15 * inch))
     story.append(HRFlowable(width='100%', thickness=1, color=colors.HexColor('#2563eb')))
     story.append(Spacer(1, 0.2 * inch))
+
+    return story
+
+
+def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
+                            invoice_items=None, invoice_subtotal=0, invoice_surcharge_notes=None):
+    """A two-page document meant to travel with the physical print on delivery/pickup.
+
+    Page 1 is delivery-facing: what's in the box, print/job details, a brief paid/
+    unpaid status, and a line for the business owner to sign off that it passed QC.
+
+    Page 2 is a standalone tax invoice / receipt (line items, subtotal, surcharge,
+    total, and the same paid/unpaid checkboxes) — deliberately without the terms of
+    service or payment-terms text that appear on the emailed invoice PDF, since this
+    is a delivery companion document, not a substitute for that invoice.
+
+    invoice is optional — a job made without ever creating an invoice (e.g. work
+    quoted informally, or an internal print) still gets a usable page 1; page 2 is
+    skipped entirely rather than showing invented figures.
+    """
+    from datetime import datetime as _dt
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=letter,
+        rightMargin=0.65 * inch, leftMargin=0.65 * inch,
+        topMargin=0.55 * inch, bottomMargin=0.55 * inch,
+    )
+    styles = _slip_styles()
+
+    story = _slip_header(business, 'DELIVERY SLIP', job.client_number, logo_path, styles)
 
     # --- Client / job details ---
     story.append(Paragraph('PRINT DETAILS', styles['SectionHead']))
@@ -695,3 +710,145 @@ def build_packing_slip_pdf(business, job, invoice=None, logo_path=None,
     pdf = buffer.getvalue()
     buffer.close()
     return pdf
+
+
+def build_warranty_slip_pdf(business, job, replacement, logo_path=None):
+    """One page that goes in the box with a part replaced under warranty: what's being
+    replaced and why, a clear no-charge statement, what happens to the original part,
+    and sign-off lines for QC and the customer. `replacement` is a WarrantyReplacement."""
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=letter,
+        rightMargin=0.65 * inch, leftMargin=0.65 * inch,
+        topMargin=0.55 * inch, bottomMargin=0.55 * inch,
+    )
+    styles = _slip_styles()
+    story = _slip_header(business, 'WARRANTY REPLACEMENT', replacement.reference, logo_path, styles,
+                         date=replacement.created_at)
+
+    def _detail_table(rows):
+        t = Table(rows, colWidths=[1.45 * inch, 5.3 * inch])
+        t.setStyle(TableStyle([
+            ('FONTSIZE', (0, 0), (-1, -1), 9.5),
+            ('TEXTCOLOR', (0, 0), (0, -1), colors.HexColor('#64748b')),
+            ('TEXTCOLOR', (1, 0), (1, -1), colors.HexColor('#1e293b')),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ]))
+        return t
+
+    # --- The original order this replaces ---
+    story.append(Paragraph('ORIGINAL ORDER', styles['SectionHead']))
+    rows = [['Client:', _esc(job.client.name if job.client else 'Walk-in / Internal')],
+            ['Job:', Paragraph(_esc(job.title), styles['Body'])],
+            ['Original job ref:', _esc(job.client_number)]]
+    if job.quote:
+        rows.append(['Quote ref:', _esc(job.quote.client_number)])
+    if replacement.original_date:
+        rows.append(['Originally supplied:', replacement.original_date.strftime('%d %B %Y')])
+    story.append(_detail_table(rows))
+
+    # --- What's being replaced ---
+    story.append(Spacer(1, 0.1 * inch))
+    story.append(Paragraph('REPLACEMENT ITEMS', styles['SectionHead']))
+    item_rows = [['Item', 'Qty']]
+    for item in replacement.item_list or [{'description': job.title, 'qty': 1}]:
+        item_rows.append([Paragraph(_esc(item.get('description') or 'Item'), styles['Body']),
+                          str(item.get('qty') or 1)])
+    item_table = Table(item_rows, colWidths=[5.75 * inch, 1.0 * inch])
+    item_table.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 9.5),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.HexColor('#334155')),
+        ('LINEBELOW', (0, 0), (-1, 0), 0.5, colors.HexColor('#e2e8f0')),
+        ('ALIGN', (1, 0), (1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    story.append(item_table)
+
+    # --- Why ---
+    story.append(Spacer(1, 0.1 * inch))
+    story.append(Paragraph('REASON FOR REPLACEMENT', styles['SectionHead']))
+    reason = _esc(replacement.reason_label)
+    if replacement.details:
+        reason += f' &mdash; {_esc(replacement.details)}'
+    story.append(Paragraph(reason, styles['Body']))
+
+    # --- No charge ---
+    story.append(Spacer(1, 0.2 * inch))
+    charge = Table([[
+        Paragraph('<b>No charge</b> &mdash; this replacement is covered under warranty.', styles['Body']),
+        Paragraph('<b>$0.00</b>', ParagraphStyle('Amt', parent=styles['Body'], alignment=TA_RIGHT, fontSize=12)),
+    ]], colWidths=[5.25 * inch, 1.5 * inch])
+    charge.setStyle(TableStyle([
+        ('BOX', (0, 0), (-1, -1), 1, colors.HexColor('#16a34a')),
+        ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor('#f0fdf4')),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 10),
+        ('TOPPADDING', (0, 0), (-1, -1), 8),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+    ]))
+    story.append(charge)
+
+    # --- The original part ---
+    story.append(Spacer(1, 0.1 * inch))
+    story.append(Paragraph('ORIGINAL PART', styles['SectionHead']))
+    on = colors.HexColor('#2563eb')
+    off = colors.HexColor('#cbd5e1')
+    choice = replacement.original_part or ''
+    boxes = [_CheckboxLabel(label, choice == key, on if choice == key else off)
+             for key, label in WARRANTY_ORIGINAL_PART]
+    box_table = Table([boxes], colWidths=[2.25 * inch] * len(boxes))
+    box_table.setStyle(TableStyle([('LEFTPADDING', (0, 0), (-1, -1), 0),
+                                   ('TOPPADDING', (0, 0), (-1, -1), 4)]))
+    story.append(box_table)
+
+    if replacement.notes:
+        story.append(Spacer(1, 0.05 * inch))
+        story.append(Paragraph('NOTES', styles['SectionHead']))
+        story.append(Paragraph(render_markdown_pdf(replacement.notes, _esc), styles['Body']))
+
+    # --- Sign-off ---
+    story.append(Spacer(1, 0.35 * inch))
+    story.append(HRFlowable(width='100%', thickness=0.5, color=colors.HexColor('#e2e8f0')))
+    story.append(Spacer(1, 0.1 * inch))
+    sign = Table([
+        ['_' * 30, '', '_' * 30],
+        ['QC checked by / date', '', 'Received by (customer) / date'],
+    ], colWidths=[3.1 * inch, 0.55 * inch, 3.1 * inch])
+    sign.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('TEXTCOLOR', (0, 0), (-1, -1), colors.HexColor('#64748b')),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    story.append(sign)
+
+    story.append(Spacer(1, 0.3 * inch))
+    story.append(Paragraph(
+        'This replacement is supplied under the warranty in our Terms of Service. It doesn\u2019t '
+        'affect your rights under the Australian Consumer Law.', styles['Muted']))
+
+    doc.build(story)
+    return buffer.getvalue()
+
+
+# Shown as the three "original part" checkboxes on the warranty slip, in this order.
+WARRANTY_ORIGINAL_PART = [
+    ('keep', 'Customer keeps it'),
+    ('return', 'Return it to us'),
+    ('collected', 'Collected by us'),
+]
+
+WARRANTY_REASONS = [
+    ('defect', 'Print defect'),
+    ('broke', 'Broke in normal use'),
+    ('shipping', 'Damaged in shipping'),
+    ('wrong', 'Wrong colour or material'),
+    ('fit', "Doesn't fit as intended"),
+    ('other', 'Other'),
+]

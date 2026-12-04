@@ -191,6 +191,55 @@
       {% endfor %}
     </div>
 
+    <div class="panel" id="warranty">
+      <div class="card-head">
+        <h3><i class="fa fa-refresh" aria-hidden="true" style="color: var(--accent);"></i> Warranty replacements</h3>
+      </div>
+      {% for w in job.warranty_replacements %}
+      <div class="list-row warranty-row" style="cursor: default;">
+        <span>
+          <a href="{{ url_for('main.warranty_slip', job_id=job.id, replacement_id=w.id) }}" target="_blank" rel="noopener">{{ w.reference }}</a>
+          <span style="color: var(--text-muted); font-size: 0.8rem;">· {{ w.reason_label }} · {{ w.created_at.day }} {{ w.created_at.strftime('%b %Y') }}</span>
+        </span>
+        <form method="post" action="{{ url_for('main.delete_warranty_replacement', job_id=job.id, replacement_id=w.id) }}" onsubmit="return confirm('Delete {{ w.reference }}? Its slip can\'t be reprinted after this.')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn-sm btn-danger" style="padding: 0.1rem 0.4rem; font-size: 0.75rem;" aria-label="Delete {{ w.reference }}">×</button>
+        </form>
+      </div>
+      {% endfor %}
+      <details class="warranty-new">
+        <summary class="btn-sm btn-secondary">New warranty replacement</summary>
+        <form method="post" action="{{ url_for('main.create_warranty_replacement', job_id=job.id) }}" target="_blank" class="warranty-form"
+              onsubmit="setTimeout(function () { location.reload(); }, 1200);">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label>Items being replaced <span class="warranty-hint">one per line, e.g. "2 x Bracket"</span>
+            <textarea name="items" rows="3" required>{{ warranty_items_default }}</textarea>
+          </label>
+          <label>Reason
+            <select name="reason">
+              {% for key, label in warranty_reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>What went wrong <span class="warranty-hint">optional, shown on the slip</span>
+            <input type="text" name="details" maxlength="1000" placeholder="e.g. Clip snapped after two weeks">
+          </label>
+          <label>Original part
+            <select name="original_part">
+              <option value="">Not stated</option>
+              {% for key, label in warranty_original_part %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Originally supplied
+            <input type="date" name="original_date" value="{{ warranty_original_default }}">
+          </label>
+          <label>Notes <span class="warranty-hint">optional, shown on the slip</span>
+            <textarea name="notes" rows="2" placeholder="e.g. Reprinted in PETG for extra strength"></textarea>
+          </label>
+          <button type="submit" class="btn-sm btn-block"><i class="fa fa-file-pdf-o" aria-hidden="true"></i> Save &amp; open slip</button>
+        </form>
+      </details>
+    </div>
+
     <div class="panel">
       <h3 style="margin-top: 0;">Files</h3>
       <form method="post" action="{{ url_for('main.upload_job_files', job_id=job.id) }}" enctype="multipart/form-data" style="margin-bottom: 1rem;">

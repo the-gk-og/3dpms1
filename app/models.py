@@ -1140,3 +1140,40 @@ class TwoFactorRecoveryCode(db.Model):
     code_hash = db.Column(db.String(255), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     used_at = db.Column(db.DateTime)
+
+
+class WarrantyReplacement(db.Model):
+    """A part re-made and sent free of charge under warranty for an existing job.
+    Each one gets its own slip (app/pdf_utils.build_warranty_slip_pdf), numbered
+    per job: JOB-0100-W1, JOB-0100-W2, …"""
+    id = db.Column(db.Integer, primary_key=True)
+    job_id = db.Column(db.Integer, db.ForeignKey('job.id', ondelete='CASCADE'), nullable=False, index=True)
+    job = db.relationship('Job', backref=db.backref('warranty_replacements', lazy=True,
+                                                    cascade='all, delete-orphan',
+                                                    order_by='WarrantyReplacement.number'))
+    number = db.Column(db.Integer, nullable=False, default=1)
+    items = db.Column(db.Text)  # JSON list of {"description": str, "qty": int}
+    reason = db.Column(db.String(20), nullable=False, default='defect')
+    details = db.Column(db.Text)
+    original_part = db.Column(db.String(20))  # 'keep' | 'return' | 'collected' | None
+    original_date = db.Column(db.Date)  # when the original was supplied, if known
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    @property
+    def reference(self):
+        return f'{self.job.client_number}-W{self.number}'
+
+    @property
+    def item_list(self):
+        import json
+        try:
+            items = json.loads(self.items or '[]')
+        except (ValueError, TypeError):
+            return []
+        return items if isinstance(items, list) else []
+
+    @property
+    def reason_label(self):
+        from app.pdf_utils import WARRANTY_REASONS
+        return dict(WARRANTY_REASONS).get(self.reason, 'Other')
